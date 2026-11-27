@@ -119,8 +119,8 @@ func Serve(ctx context.Context, o Options) error {
 	cleanup = append(cleanup, closeKafka)
 	run.Add(app.Closer("kafka", closeKafka))
 	meter := tel.Meter("check-runner")
-	if err := registerOutbox(checks, meter); err != nil {
-		return err
+	if registerErr := registerOutbox(checks, meter); registerErr != nil {
+		return registerErr
 	}
 	scheduler, err := worker.New(checks, probe.New(policy), o.Workers, o.TenantConcurrency, logger, tel.Tracer("check-runner"), meter)
 	if err != nil {
@@ -180,9 +180,9 @@ func registerOutbox(s *store.Store, meter metric.Meter) error {
 	_, err = meter.RegisterCallback(func(ctx context.Context, observer metric.Observer) error {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		rows, err := s.PendingResults(ctx)
-		if err != nil {
-			return fmt.Errorf("observe check outbox: %w", err)
+		rows, pendingErr := s.PendingResults(ctx)
+		if pendingErr != nil {
+			return fmt.Errorf("observe check outbox: %w", pendingErr)
 		}
 		observer.ObserveInt64(pending, rows.Pending)
 		observer.ObserveFloat64(age, rows.OldestSeconds)

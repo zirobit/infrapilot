@@ -91,12 +91,14 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		}
 		started := time.Now()
 		queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		// #nosec G115 -- free is bounded by the worker channel, whose capacity is s.workers (int32).
 		rows, err := s.checks.Claim(queryCtx, s.owner, min(int32(free), s.workers), s.tenantConcurrency)
 		cancel()
 		if err != nil {
 			if ctx.Err() == nil {
 				s.log.WarnContext(ctx, "database lease claim failed", slog.Any("error", err))
 			}
+			// #nosec G404 -- retry jitter has no security role.
 			delay = min(3*time.Second, max(100*time.Millisecond, 2*delay)) + time.Duration(rand.IntN(100))*time.Millisecond
 			continue
 		}
@@ -105,11 +107,11 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			continue
 		}
 		delay = 0
-		for _, row := range rows {
+		for i := range rows {
 			active <- struct{}{}
 			workers.Go(func() {
 				defer func() { <-active }()
-				s.runCheck(ctx, row, started)
+				s.runCheck(ctx, rows[i], started)
 			})
 		}
 	}
@@ -156,6 +158,7 @@ func (p Publisher) Run(ctx context.Context) error {
 		switch {
 		case err != nil && ctx.Err() == nil:
 			p.Logger.WarnContext(ctx, "check result publication failed", slog.Any("error", err))
+			// #nosec G404 -- retry jitter has no security role.
 			delay = min(8*time.Second, max(200*time.Millisecond, 2*delay)) + time.Duration(rand.IntN(100))*time.Millisecond
 		case n == 0:
 			delay = 100 * time.Millisecond

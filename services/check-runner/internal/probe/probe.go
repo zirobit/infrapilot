@@ -89,15 +89,15 @@ func (e *Executor) Run(ctx context.Context, def domain.Definition) domain.Measur
 }
 
 func (e *Executor) get(ctx context.Context, target string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, http.NoBody)
 	if err != nil {
 		return "", err
 	}
-	if err := domain.ValidateHTTPURL(req.URL); err != nil {
-		return "", err
+	if validationErr := domain.ValidateHTTPURL(req.URL); validationErr != nil {
+		return "", validationErr
 	}
 	req.Header.Set("User-Agent", "InfraPilot-CheckRunner")
-	resp, err := e.http.Do(req) //nolint:gosec // The guarded dialer accepts only validated public addresses.
+	resp, err := e.http.Do(req)
 	if err != nil {
 		return "", err
 	}

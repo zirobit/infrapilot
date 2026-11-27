@@ -18,10 +18,15 @@ import (
 type Kind int16
 
 const (
+	// HTTP probes an HTTP(S) endpoint.
 	HTTP Kind = iota + 1
+	// TCP probes a TCP port.
 	TCP
+	// TLS checks certificate expiry.
 	TLS
+	// DNS resolves a hostname.
 	DNS
+	// ICMP sends an echo request.
 	ICMP
 )
 
@@ -48,7 +53,7 @@ func (d Definition) Validate() error {
 	if d.MinTLSDays != nil && (d.Kind != TLS || *d.MinTLSDays < 1 || *d.MinTLSDays > 365) {
 		return errors.New("min_tls_days applies to TLS and must be between 1 and 365")
 	}
-	if len(d.Target) == 0 || len(d.Target) > 2048 {
+	if d.Target == "" || len(d.Target) > 2048 {
 		return errors.New("target must have between 1 and 2048 bytes")
 	}
 	switch d.Kind {
@@ -102,11 +107,11 @@ func ValidHost(host string) bool {
 		return false
 	}
 	for _, label := range strings.Split(host, ".") {
-		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
 			return false
 		}
 		for _, c := range label {
-			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
+			if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' {
 				return false
 			}
 		}

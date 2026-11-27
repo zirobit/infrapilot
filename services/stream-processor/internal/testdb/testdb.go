@@ -26,11 +26,13 @@ import (
 const image = "timescale/timescaledb:2.32.0-pg17@sha256:6a6b7d7a346d7c6be03a310c240706f3bbc6d7adbdf3fbc07823570b34337f5e"
 const readerRole = "svc_reader"
 
+// DB holds disposable Timescale pools with production-shaped roles.
 type DB struct {
 	App, Reader, Batch *postgres.Pool
 	MigratorURL        string
 }
 
+// Start provisions a disposable Timescale database for integration tests.
 func Start(t *testing.T) DB {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 80*time.Second)

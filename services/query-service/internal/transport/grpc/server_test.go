@@ -56,10 +56,10 @@ func TestQueryRequiresPrincipalAndCurrentProjectPermission(t *testing.T) {
 	stream := &streamClient{}
 	server := &Server{Auth: auth, Stream: stream}
 	req := &streamv1.ListCheckResultsRequest{OrganizationId: org, ProjectId: project}
-	if _, err := server.ListCheckResults(context.Background(), req); status.Code(err) != codes.Unauthenticated {
+	if _, err := server.ListCheckResults(t.Context(), req); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("missing principal: %v", err)
 	}
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(grpcmeta.Principal, string(identity)))
+	ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs(grpcmeta.Principal, string(identity)))
 	if _, err := server.ListCheckResults(ctx, req); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("denied principal: %v", err)
 	}

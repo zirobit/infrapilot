@@ -22,6 +22,7 @@ import (
 	querygrpc "github.com/bytepharaoh/infrapilot/services/query-service/internal/transport/grpc"
 )
 
+// Config defines the query-service endpoints and authorized edge identities.
 type Config struct {
 	config.Common
 	ControlPlane    config.GRPCClient `envPrefix:"CONTROLPLANE_"`
@@ -29,6 +30,7 @@ type Config struct {
 	EdgeIdentities  []string          `env:"EDGE_IDENTITIES" envSeparator:"," envDefault:""`
 }
 
+// Validate rejects missing upstreams and invalid caller identities.
 func (c *Config) Validate() error {
 	err := []error{c.Common.Validate(), c.ControlPlane.ValidateFor(c.Environment), c.StreamProcessor.ValidateFor(c.Environment)}
 	if c.GRPC.Disabled || len(c.EdgeIdentities) == 0 {
@@ -49,6 +51,7 @@ type gates struct {
 
 func (g gates) SetReady(ready bool) { g.reg.SetReady(ready); g.rpc.SetServing(ready) }
 
+// Run starts the query-service and drains it on cancellation.
 func Run(ctx context.Context, cfg Config) (err error) {
 	logger, err := log.New(log.Config{Level: cfg.Log.Level, Format: cfg.Log.Format, AddSource: cfg.Log.AddSource},
 		os.Stdout, cfg.ServiceName, cfg.Version, string(cfg.Environment))

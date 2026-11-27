@@ -55,6 +55,7 @@ func (c *Consumer) Run(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
+		// #nosec G404 -- retry jitter has no security role.
 		case <-time.After(delay + time.Duration(rand.IntN(500))*time.Millisecond):
 		}
 	}
@@ -187,6 +188,7 @@ func decode(record *kgo.Record) (*eventsv1.Envelope, store.ProjectedChange, erro
 		string(record.Key) != org.String()+"/"+res.String() || payload.GetRevision() == 0 || payload.GetRevision() > math.MaxInt64 {
 		return nil, store.ProjectedChange{}, errors.New("invalid lifecycle identity or revision")
 	}
+	// #nosec G115 -- revision is bounded by math.MaxInt64 above.
 	change := store.ProjectedChange{Organization: org, Resource: res, Project: project, Revision: int64(payload.GetRevision())}
 	switch payload.GetStatus() {
 	case cpv1.ResourceStateStatus_RESOURCE_STATE_STATUS_ACTIVE:

@@ -49,7 +49,7 @@ func TestF06_StoreCommitBeforeOffsetReplaysOnce_Integration(t *testing.T) {
 
 	client, err := kafka.NewClient(c.config, kgo.ConsumerGroup(c.group), kgo.ConsumeTopics(service.ChecksTopic), kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll())
 	require.NoError(t, err)
-	received := pollRecord(t, ctx, client)
+	received := pollRecord(ctx, t, client)
 	require.NoError(t, c.apply(ctx, received.Topic, []*kgo.Record{received}))
 	// Close after the real TimescaleDB commit, without a Kafka offset commit.
 	client.CloseAllowingRebalance()
@@ -59,7 +59,7 @@ func TestF06_StoreCommitBeforeOffsetReplaysOnce_Integration(t *testing.T) {
 	retry, err := kafka.NewClient(c.config, kgo.ConsumerGroup(c.group), kgo.ConsumeTopics(service.ChecksTopic), kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll())
 	require.NoError(t, err)
 	defer retry.CloseAllowingRebalance()
-	repeated := pollRecord(t, ctx, retry)
+	repeated := pollRecord(ctx, t, retry)
 	require.Equal(t, received.Offset, repeated.Offset)
 	require.NoError(t, c.apply(ctx, repeated.Topic, []*kgo.Record{repeated}))
 	require.NoError(t, retry.CommitRecords(ctx, repeated))
@@ -82,7 +82,7 @@ func TestF06_StoreCommitBeforeOffsetReplaysOnce_Integration(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	defer subscriber.Close()
-	signalRecord := pollRecord(t, ctx, subscriber)
+	signalRecord := pollRecord(ctx, t, subscriber)
 	env, err := service.DecodeEnvelope(signalRecord.Value)
 	require.NoError(t, err)
 	var signal streamv1.ThresholdSignal
@@ -181,7 +181,7 @@ func harness(t *testing.T) (*Consumer, *metric.ManualReader, testdb.DB, *kgo.Cli
 	return c, reader, database, producer
 }
 
-func pollRecord(t *testing.T, ctx context.Context, client *kgo.Client) *kgo.Record {
+func pollRecord(ctx context.Context, t *testing.T, client *kgo.Client) *kgo.Record {
 	t.Helper()
 	fetched := client.PollRecords(ctx, 1)
 	require.Empty(t, fetched.Errors())

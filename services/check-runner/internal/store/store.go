@@ -34,9 +34,12 @@ const (
 )
 
 var (
+	// ErrDefinitionLimit means the organization's check quota is exhausted.
 	ErrDefinitionLimit = errors.New("organization check limit reached")
-	ErrKeyBusy         = errors.New("idempotent create is already in progress")
-	ErrKeyReused       = errors.New("idempotency key already used for different settings")
+	// ErrKeyBusy means another create request holds this idempotency key.
+	ErrKeyBusy = errors.New("idempotent create is already in progress")
+	// ErrKeyReused means a key was submitted with different settings.
+	ErrKeyReused = errors.New("idempotency key already used for different settings")
 )
 
 // Store keeps tenant request transactions separate from cross-tenant scheduling jobs.
@@ -82,11 +85,11 @@ func (s *Store) Create(ctx context.Context, scope Scope, def domain.Definition, 
 			}
 			idemParams = params
 		}
-		if err := q.EnsureOrganization(ctx, scope.Organization); err != nil {
-			return fmt.Errorf("initialize check quota: %w", err)
+		if quotaErr := q.EnsureOrganization(ctx, scope.Organization); quotaErr != nil {
+			return fmt.Errorf("initialize check quota: %w", quotaErr)
 		}
-		if _, err := q.LockOrganization(ctx, scope.Organization); err != nil {
-			return fmt.Errorf("lock check quota: %w", err)
+		if _, lockErr := q.LockOrganization(ctx, scope.Organization); lockErr != nil {
+			return fmt.Errorf("lock check quota: %w", lockErr)
 		}
 		count, countErr := q.CountChecks(ctx, scope.Organization)
 		if countErr != nil {
@@ -106,8 +109,8 @@ func (s *Store) Create(ctx context.Context, scope Scope, def domain.Definition, 
 			return fmt.Errorf("insert check: %w", createErr)
 		}
 		if idem.Key != "" {
-			if err := q.SaveIdempotency(ctx, idemParams); err != nil {
-				return fmt.Errorf("save check idempotency key: %w", err)
+			if saveErr := q.SaveIdempotency(ctx, idemParams); saveErr != nil {
+				return fmt.Errorf("save check idempotency key: %w", saveErr)
 			}
 		}
 		return nil
@@ -277,12 +280,13 @@ func (s *Store) Complete(ctx context.Context, row db.Check, measurement domain.M
 	var changed int64
 	err = s.batch.WithSystemTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		q := db.New(tx)
-		var err error
-		changed, err = q.CompleteCheck(ctx, db.CompleteCheckParams{ID: row.ID, OrganizationID: row.OrganizationID,
+		var completeErr error
+		// #nosec G115 -- CheckOutcome is a small protobuf enum that fits in int16.
+		changed, completeErr = q.CompleteCheck(ctx, db.CompleteCheckParams{ID: row.ID, OrganizationID: row.OrganizationID,
 			NextRunAt: row.NextRunAt, LeaseEpoch: row.LeaseEpoch, LeaseOwner: row.LeaseOwner,
 			Column1: domain.JitterMS(row.ID), LastOutcome: pgtype.Int2{Int16: int16(outcome), Valid: true}, LastObservedAt: &measurement.ObservedAt})
-		if err != nil || changed == 0 {
-			return err
+		if completeErr != nil || changed == 0 {
+			return completeErr
 		}
 		return q.SaveResult(ctx, db.SaveResultParams{ID: id, RoutingKey: row.OrganizationID.String() + "/" + row.ID.String(),
 			TraceParent: event.GetTraceParent(), Payload: payload})

@@ -34,7 +34,7 @@ func (s *Server) authorize(ctx context.Context, orgID, projectID string) (contex
 	}
 	md, _ := metadata.FromIncomingContext(ctx)
 	principal := md.Get(grpcmeta.Principal)
-	if len(principal) != 1 || len(principal[0]) == 0 || len(principal[0]) > 4096 {
+	if len(principal) != 1 || principal[0] == "" || len(principal[0]) > 4096 {
 		return nil, status.Error(codes.Unauthenticated, "missing principal")
 	}
 	var identity cpv1.Principal
@@ -59,6 +59,7 @@ func (s *Server) authorize(ctx context.Context, orgID, projectID string) (contex
 	return metadata.NewOutgoingContext(ctx, metadata.Pairs(grpcmeta.Principal, principal[0])), nil
 }
 
+// ListCheckResults authorizes a project read before forwarding the bounded query.
 func (s *Server) ListCheckResults(ctx context.Context, req *streamv1.ListCheckResultsRequest) (*streamv1.ListCheckResultsResponse, error) {
 	delegated, err := s.authorize(ctx, req.GetOrganizationId(), req.GetProjectId())
 	if err != nil {
@@ -69,6 +70,7 @@ func (s *Server) ListCheckResults(ctx context.Context, req *streamv1.ListCheckRe
 	return s.Stream.ListCheckResults(bound, req)
 }
 
+// ListMetrics authorizes a project read before forwarding the bounded query.
 func (s *Server) ListMetrics(ctx context.Context, req *streamv1.ListMetricsRequest) (*streamv1.ListMetricsResponse, error) {
 	delegated, err := s.authorize(ctx, req.GetOrganizationId(), req.GetProjectId())
 	if err != nil {

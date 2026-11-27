@@ -103,6 +103,7 @@ func definition(spec *checksv1.CheckSpec) (domain.Definition, error) {
 	if !ok || spec.GetPort() > 65535 || spec.GetIntervalSeconds() > 86400 || spec.GetTimeoutSeconds() > 15 {
 		return domain.Definition{}, status.Error(codes.InvalidArgument, "resource, cadence, or timeout is invalid")
 	}
+	// #nosec G115 -- port, interval and timeout are bounded above before conversion.
 	definition := domain.Definition{Resource: id, Kind: domain.Kind(spec.GetKind()), Target: spec.GetTarget(), Port: int32(spec.GetPort()),
 		IntervalSeconds: int32(spec.GetIntervalSeconds()), TimeoutSeconds: int32(spec.GetTimeoutSeconds()), Enabled: spec.GetEnabled()}
 	if spec.GetKind() < checksv1.CheckKind_CHECK_KIND_HTTP || spec.GetKind() > checksv1.CheckKind_CHECK_KIND_ICMP {
@@ -114,6 +115,7 @@ func definition(spec *checksv1.CheckSpec) (domain.Definition, error) {
 			if thresholds.GetMinTlsDays() > 365 {
 				return domain.Definition{}, status.Error(codes.InvalidArgument, "minimum TLS days exceeds 365")
 			}
+			// #nosec G115 -- minimum TLS days was bounded to 365 above.
 			days := int32(thresholds.GetMinTlsDays())
 			definition.MinTLSDays = &days
 		}
@@ -176,8 +178,8 @@ func (s *Server) CreateCheck(ctx context.Context, req *checksv1.CreateCheckReque
 	if len(key) > 128 || strings.ContainsFunc(key, func(r rune) bool { return r < 32 || r > 126 }) {
 		return nil, status.Error(codes.InvalidArgument, "idempotency key must contain 1 to 128 printable ASCII characters")
 	}
-	if err := s.resource(c, d.Resource); err != nil {
-		return nil, err
+	if resourceErr := s.resource(c, d.Resource); resourceErr != nil {
+		return nil, resourceErr
 	}
 	row, err := s.store.Create(ctx, c.scope, d, store.Idempotency{Principal: c.principal, Key: key})
 	if err != nil {
@@ -237,8 +239,8 @@ func (s *Server) ListChecks(ctx context.Context, req *checksv1.ListChecksRequest
 		response.NextPageToken = base64.RawURLEncoding.EncodeToString(rows[len(rows)-1].ID[:])
 	}
 	response.Checks = make([]*checksv1.Check, 0, len(rows))
-	for _, row := range rows {
-		response.Checks = append(response.Checks, toProto(row))
+	for i := range rows {
+		response.Checks = append(response.Checks, toProto(rows[i]))
 	}
 	return response, nil
 }
@@ -257,8 +259,8 @@ func (s *Server) UpdateCheck(ctx context.Context, req *checksv1.UpdateCheckReque
 	if err != nil {
 		return nil, err
 	}
-	if err := s.resource(c, d.Resource); err != nil {
-		return nil, err
+	if resourceErr := s.resource(c, d.Resource); resourceErr != nil {
+		return nil, resourceErr
 	}
 	row, err := s.store.Update(ctx, c.scope, id, d)
 	if err != nil {

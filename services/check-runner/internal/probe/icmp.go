@@ -34,12 +34,12 @@ func (e *Executor) ping(ctx context.Context, host string) error {
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	deadline, _ := ctx.Deadline()
-	if err := conn.SetDeadline(deadline); err != nil {
-		return fmt.Errorf("set ping deadline: %w", err)
+	if deadlineErr := conn.SetDeadline(deadline); deadlineErr != nil {
+		return fmt.Errorf("set ping deadline: %w", deadlineErr)
 	}
 	var nonce [16]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
-		return fmt.Errorf("generate ping nonce: %w", err)
+	if _, randomErr := rand.Read(nonce[:]); randomErr != nil {
+		return fmt.Errorf("generate ping nonce: %w", randomErr)
 	}
 	message, err := (&icmp.Message{Type: request, Body: &icmp.Echo{ID: 0, Seq: 1, Data: nonce[:]}}).Marshal(nil)
 	if err != nil {

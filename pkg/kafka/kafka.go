@@ -59,7 +59,7 @@ func NewClient(cfg Config, options ...kgo.Opt) (*kgo.Client, error) {
 		}
 		roots := x509.NewCertPool()
 		if !roots.AppendCertsFromPEM(ca) {
-			return nil, errors.New("Kafka CA file contains no certificates")
+			return nil, errors.New("kafka CA file contains no certificates")
 		}
 		tlsConfig := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 		if cfg.CertFile != "" {
@@ -86,7 +86,7 @@ func Publish(ctx context.Context, client *kgo.Client, records ...*kgo.Record) er
 	}
 	for _, record := range records {
 		if record == nil || record.Topic == "" || len(record.Key) == 0 {
-			return errors.New("Kafka record requires a topic and nonempty key")
+			return errors.New("kafka record requires a topic and nonempty key")
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
@@ -94,7 +94,7 @@ func Publish(ctx context.Context, client *kgo.Client, records ...*kgo.Record) er
 	results := make(chan error, len(records))
 	for _, record := range records {
 		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("Kafka publication: %w", err)
+			return fmt.Errorf("kafka publication: %w", err)
 		}
 		client.TryProduce(ctx, record, func(_ *kgo.Record, err error) { results <- err })
 	}
@@ -105,10 +105,10 @@ func Publish(ctx context.Context, client *kgo.Client, records ...*kgo.Record) er
 				return ErrQueueFull
 			}
 			if err != nil {
-				return fmt.Errorf("Kafka acknowledgment: %w", err)
+				return fmt.Errorf("kafka acknowledgment: %w", err)
 			}
 		case <-ctx.Done():
-			return fmt.Errorf("Kafka acknowledgment: %w", ctx.Err())
+			return fmt.Errorf("kafka acknowledgment: %w", ctx.Err())
 		}
 	}
 	return nil

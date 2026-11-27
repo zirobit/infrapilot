@@ -25,9 +25,11 @@ import (
 // Writer applies finite batches to a single tenant.
 type Writer struct{ Pool *postgres.Pool }
 
+// Checks writes a tenant-scoped batch of check results and threshold signals.
 func (w Writer) Checks(ctx context.Context, org uuid.UUID, batch []domain.Check) error {
 	ids := make([]uuid.UUID, len(batch))
-	for i, check := range batch {
+	for i := range batch {
+		check := &batch[i]
 		if check.OrganizationID != org {
 			return errors.New("check batch spans tenants")
 		}
@@ -150,9 +152,11 @@ func enqueueSignal(ctx context.Context, q *db.Queries, check *domain.Check, thre
 	return nil
 }
 
+// Metrics writes a tenant-scoped batch of metric samples.
 func (w Writer) Metrics(ctx context.Context, org uuid.UUID, batch []domain.Metric) error {
 	rows := make([]db.SaveMetricParams, len(batch))
-	for i, sample := range batch {
+	for i := range batch {
+		sample := &batch[i]
 		if sample.OrganizationID != org {
 			return errors.New("metric batch spans tenants")
 		}

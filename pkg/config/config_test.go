@@ -57,6 +57,21 @@ func TestLoad_MissingRequiredFails(t *testing.T) {
 	require.ErrorContains(t, err, "DATABASE_URL")
 }
 
+func TestLoad_OptionalGRPCClientTarget(t *testing.T) {
+	t.Parallel()
+	type upstreamConfig struct {
+		Required config.GRPCClient `envPrefix:"REQUIRED_"`
+		Optional config.GRPCClient `envPrefix:"OPTIONAL_"`
+	}
+	cfg, err := config.Load[upstreamConfig](config.WithEnvironment(map[string]string{
+		"REQUIRED_TARGET": "localhost:50051",
+	}))
+	require.NoError(t, err)
+	require.Equal(t, "localhost:50051", cfg.Required.Target)
+	require.Empty(t, cfg.Optional.Target)
+	require.Equal(t, 5*time.Second, cfg.Optional.Timeout)
+}
+
 func TestLoad_ParseErrorsAreAggregated(t *testing.T) {
 	t.Parallel()
 	e := minimalEnv()

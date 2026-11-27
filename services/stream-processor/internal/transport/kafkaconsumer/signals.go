@@ -30,6 +30,7 @@ type Signals struct {
 	stopOnce   sync.Once
 }
 
+// NewSignals configures durable threshold-signal publication.
 func NewSignals(pool *postgres.Pool, client *kgo.Client, logger *slog.Logger, meter metric.Meter) (*Signals, error) {
 	size, sizeErr := meter.Int64Gauge("stream_processor_signal_outbox_pending")
 	age, ageErr := meter.Float64Gauge("stream_processor_signal_outbox_oldest_seconds", metric.WithUnit("s"))
@@ -40,8 +41,10 @@ func NewSignals(pool *postgres.Pool, client *kgo.Client, logger *slog.Logger, me
 		stop: make(chan struct{}), done: make(chan struct{})}, nil
 }
 
+// Name identifies the managed lifecycle component.
 func (s *Signals) Name() string { return "signal-outbox-dispatcher" }
 
+// Shutdown stops publication and waits for in-flight work.
 func (s *Signals) Shutdown(ctx context.Context) error {
 	s.stopOnce.Do(func() { close(s.stop) })
 	select {
@@ -52,6 +55,7 @@ func (s *Signals) Shutdown(ctx context.Context) error {
 	}
 }
 
+// Run dispatches pending signals and reports backlog metrics.
 func (s *Signals) Run(ctx context.Context) error {
 	defer close(s.done)
 	nextMetrics := time.Now()
@@ -91,6 +95,7 @@ func (s *Signals) Run(ctx context.Context) error {
 			s.logger.WarnContext(ctx, "threshold signal left pending", slog.Any("error", err))
 			delay = min(2*delay, 5*time.Second)
 		}
+		// #nosec G404 -- retry jitter has no security role.
 		timer := time.NewTimer(delay + rand.N(delay/2))
 		select {
 		case <-ctx.Done():

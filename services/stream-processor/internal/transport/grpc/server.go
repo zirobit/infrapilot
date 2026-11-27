@@ -29,6 +29,7 @@ const (
 	cursorPrefix = 16
 )
 
+// Server serves tenant-scoped, bounded stream reads.
 type Server struct {
 	streamv1.UnimplementedStreamReadServiceServer
 	Reader store.Reader
@@ -83,6 +84,7 @@ func window(req queryFields, filter string, idSize int) (store.Window, [cursorPr
 		if decodeErr != nil || len(raw) != cursorPrefix+8+idSize || [cursorPrefix]byte(raw) != fingerprint {
 			return store.Window{}, fingerprint, status.Error(codes.InvalidArgument, "invalid page_token")
 		}
+		// #nosec G115 -- converted cursor timestamps outside the requested range are rejected below.
 		w.AfterAt = time.UnixMicro(int64(binary.BigEndian.Uint64(raw[cursorPrefix:])))
 		if w.AfterAt.Before(w.Start) || !w.AfterAt.Before(w.End) {
 			return store.Window{}, fingerprint, status.Error(codes.InvalidArgument, "invalid page_token range")
@@ -104,6 +106,7 @@ func cursor(fingerprint [cursorPrefix]byte, t time.Time, id []byte) string {
 	return base64.RawURLEncoding.EncodeToString(append(raw, id...))
 }
 
+// ListCheckResults returns one bounded page of check results.
 func (s *Server) ListCheckResults(ctx context.Context, req *streamv1.ListCheckResultsRequest) (*streamv1.ListCheckResultsResponse, error) {
 	id, err := domain.ParseID(req.GetCheckId(), "check_id")
 	if err != nil {
@@ -136,6 +139,7 @@ func (s *Server) ListCheckResults(ctx context.Context, req *streamv1.ListCheckRe
 	return response, nil
 }
 
+// ListMetrics returns one bounded page of metric samples.
 func (s *Server) ListMetrics(ctx context.Context, req *streamv1.ListMetricsRequest) (*streamv1.ListMetricsResponse, error) {
 	if name := req.GetMetricName(); name == "" || len(name) > 255 || strings.ContainsRune(name, 0) {
 		return nil, status.Error(codes.InvalidArgument, "metric_name is required and must not exceed 255 bytes")

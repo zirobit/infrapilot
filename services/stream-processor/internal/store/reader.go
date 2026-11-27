@@ -14,9 +14,10 @@ import (
 	"github.com/bytepharaoh/infrapilot/services/stream-processor/internal/store/db"
 )
 
-// Reader's pool authenticates separately as the SELECT-only role.
+// Reader uses a separate SELECT-only database role.
 type Reader struct{ Pool *postgres.Pool }
 
+// Window bounds one tenant read and its cursor.
 type Window struct {
 	domain.Scope
 	Start, End time.Time
@@ -29,6 +30,7 @@ func (w Window) after() pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: w.AfterAt, Valid: !w.AfterAt.IsZero()}
 }
 
+// Checks reads a bounded page of check results.
 func (r Reader) Checks(ctx context.Context, w Window, check uuid.UUID) ([]db.ReadCheckPageRow, error) {
 	var rows []db.ReadCheckPageRow
 	err := r.Pool.WithTx(ctx, w.OrganizationID, func(ctx context.Context, tx pgx.Tx) error {
@@ -45,6 +47,7 @@ func (r Reader) Checks(ctx context.Context, w Window, check uuid.UUID) ([]db.Rea
 	return rows, nil
 }
 
+// Metrics reads a bounded page of metric samples.
 func (r Reader) Metrics(ctx context.Context, w Window, name string) ([]db.ReadMetricPageRow, error) {
 	var rows []db.ReadMetricPageRow
 	err := r.Pool.WithTx(ctx, w.OrganizationID, func(ctx context.Context, tx pgx.Tx) error {

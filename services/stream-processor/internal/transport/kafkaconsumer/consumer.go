@@ -44,6 +44,7 @@ type Consumer struct {
 	stopOnce         sync.Once
 }
 
+// New configures a bounded, offset-aware stream consumer.
 func New(cfg kafka.Config, group string, producer *kgo.Client, writer store.Writer, meter metric.Meter, tracer trace.Tracer, logger *slog.Logger) (*Consumer, error) {
 	lag, lagErr := meter.Int64Gauge("stream_processor_consumer_lag", metric.WithDescription("Read-committed records beyond the durable consumer offset"))
 	paused, pausedErr := meter.Int64Gauge("stream_processor_consumer_partition_paused")
@@ -56,8 +57,10 @@ func New(cfg kafka.Config, group string, producer *kgo.Client, writer store.Writ
 		lag: lag, paused: paused, dlq: dlq, expirations: expirations, stop: make(chan struct{}), done: make(chan struct{})}, nil
 }
 
+// Name identifies the managed lifecycle component.
 func (c *Consumer) Name() string { return "stream-kafka-consumer" }
 
+// Shutdown stops intake and waits for in-flight work.
 func (c *Consumer) Shutdown(ctx context.Context) error {
 	c.stopOnce.Do(func() { close(c.stop) })
 	select {
@@ -68,6 +71,7 @@ func (c *Consumer) Shutdown(ctx context.Context) error {
 	}
 }
 
+// Run consumes records, commits durable offsets, and retries transient failures.
 func (c *Consumer) Run(ctx context.Context) error {
 	defer close(c.done)
 	for {
@@ -88,6 +92,7 @@ func (c *Consumer) Run(ctx context.Context) error {
 		if err != nil {
 			c.logger.WarnContext(ctx, "Kafka stream paused after processing failure", slog.Any("error", err))
 		}
+		// #nosec G404 -- reconnect jitter has no security role.
 		timer := time.NewTimer(time.Second + rand.N(500*time.Millisecond))
 		select {
 		case <-ctx.Done():
@@ -163,6 +168,7 @@ func (c *Consumer) processPartition(ctx context.Context, client *kgo.Client, p k
 			c.lag.Record(ctx, max(0, p.LastStableOffset-last.Offset-1), attrs)
 			return nil
 		}
+		// #nosec G404 -- retry jitter has no security role.
 		timer := time.NewTimer(delay + rand.N(delay/2))
 		select {
 		case <-timer.C:

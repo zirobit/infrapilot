@@ -26,6 +26,7 @@ import (
 	"github.com/bytepharaoh/infrapilot/services/stream-processor/migrations"
 )
 
+// Config defines the stream processor's database, Kafka, and query settings.
 type Config struct {
 	config.Common
 	DatabaseURL          string   `env:"DATABASE_URL" envDefault:""`
@@ -42,6 +43,7 @@ type Config struct {
 	QueryIdentities      []string `env:"QUERY_IDENTITIES" envSeparator:"," envDefault:""`
 }
 
+// Validate rejects invalid service and pool configuration.
 func (c *Config) Validate() error {
 	if err := c.Common.Validate(); err != nil {
 		return err
@@ -52,6 +54,7 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+// Run starts the selected service mode.
 func Run(ctx context.Context, cfg Config, mode string) error {
 	logger, err := newLogger(cfg, nil)
 	if err != nil {
@@ -113,7 +116,7 @@ func serve(ctx context.Context, cfg Config, logger *slog.Logger) (err error) {
 		return errors.New("QUERY_IDENTITIES, internal gRPC and KAFKA_CONSUMER_GROUP are required")
 	}
 	if (cfg.Environment == config.EnvProd || cfg.Environment == config.EnvStaging) && cfg.KafkaCertFile == "" {
-		return errors.New("Kafka mTLS is required for production and staging")
+		return errors.New("kafka mTLS is required for production and staging")
 	}
 	var cleanup []func(context.Context) error
 	defer func() {
@@ -157,8 +160,8 @@ func serve(ctx context.Context, cfg Config, logger *slog.Logger) (err error) {
 	if err != nil {
 		return fmt.Errorf("open stream read pool: %w", err)
 	}
-	if err = ensureReaderRole(ctx, reader); err != nil {
-		return err
+	if roleErr := ensureReaderRole(ctx, reader); roleErr != nil {
+		return roleErr
 	}
 
 	kafkaCfg := kafka.Config{Brokers: cfg.KafkaBrokers, ClientID: cfg.ServiceName,

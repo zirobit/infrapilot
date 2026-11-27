@@ -19,14 +19,20 @@ import (
 )
 
 const (
-	ChecksTopic     = "check.results.v1"
-	MetricsTopic    = "telemetry.metrics.v1"
-	SignalsTopic    = "signals.v1"
+	// ChecksTopic carries observed check results.
+	ChecksTopic = "check.results.v1"
+	// MetricsTopic carries authenticated customer metric samples.
+	MetricsTopic = "telemetry.metrics.v1"
+	// SignalsTopic carries threshold signals.
+	SignalsTopic = "signals.v1"
+	// MaxBatchRecords bounds one durable write batch.
 	MaxBatchRecords = 32
 )
 
+// ErrExpired means an event is older than raw retention.
 var ErrExpired = errors.New("stream record outside raw retention")
 
+// DecodeEnvelope checks the shared message envelope and supported schema.
 func DecodeEnvelope(raw []byte) (*eventsv1.Envelope, error) {
 	var env eventsv1.Envelope
 	if err := proto.Unmarshal(raw, &env); err != nil {
@@ -41,6 +47,7 @@ func DecodeEnvelope(raw []byte) (*eventsv1.Envelope, error) {
 	return &env, nil
 }
 
+// DecodeCheck validates a check result before persistence.
 func DecodeCheck(env *eventsv1.Envelope, key string, now time.Time) (domain.Check, error) {
 	if env.GetEventType() != "checks.result.observed" || env.GetProducer() != "check-runner" {
 		return domain.Check{}, errors.New("unexpected check result producer or event type")
@@ -80,6 +87,7 @@ func DecodeCheck(env *eventsv1.Envelope, key string, now time.Time) (domain.Chec
 	if scheduled.Before(now.Add(-domain.MaxRange)) {
 		return domain.Check{}, ErrExpired
 	}
+	// #nosec G115 -- lease epoch was checked against math.MaxInt64 above.
 	return domain.Check{
 		Scope: scope, CheckID: id, ScheduledAt: scheduled, ObservedAt: observed,
 		LeaseEpoch: int64(result.GetLeaseEpoch()), Succeeded: succeeded, DurationMs: result.GetDurationMs(),
@@ -87,6 +95,7 @@ func DecodeCheck(env *eventsv1.Envelope, key string, now time.Time) (domain.Chec
 	}, nil
 }
 
+// DecodeMetric validates a customer sample before persistence.
 func DecodeMetric(env *eventsv1.Envelope, key string, now time.Time) (domain.Metric, error) {
 	if env.GetEventType() != "telemetry.metrics.observed" || env.GetProducer() != "telemetry-ingestion" {
 		return domain.Metric{}, errors.New("unexpected metric producer or event type")
@@ -102,7 +111,7 @@ func DecodeMetric(env *eventsv1.Envelope, key string, now time.Time) (domain.Met
 	if env.GetSubjectId() != sample.GetResourceId() || key != env.GetOrganizationId()+"/"+sample.GetResourceId() {
 		return domain.Metric{}, errors.New("metric routing key mismatch")
 	}
-	if len(sample.GetMetricName()) == 0 || len(sample.GetMetricName()) > 255 || strings.ContainsRune(sample.GetMetricName(), 0) ||
+	if sample.GetMetricName() == "" || len(sample.GetMetricName()) > 255 || strings.ContainsRune(sample.GetMetricName(), 0) ||
 		sample.GetObservedAt().CheckValid() != nil || len(sample.GetOtlpPayload()) == 0 || len(sample.GetOtlpPayload()) > 512<<10 {
 		return domain.Metric{}, errors.New("invalid metric fields")
 	}

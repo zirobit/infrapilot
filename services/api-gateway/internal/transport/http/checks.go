@@ -2,12 +2,14 @@ package http
 
 import (
 	"context"
+	"math"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	checksv1 "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/checks/v1"
 	streamv1 "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/stream/v1"
 	telemetryv1 "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/telemetry/v1"
 	"github.com/bytepharaoh/infrapilot/services/api-gateway/internal/transport/http/api"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var checkKindToProto = map[api.CheckKind]checksv1.CheckKind{
@@ -27,13 +29,16 @@ func checkSpec(in *api.CheckSpec) *checksv1.CheckSpec {
 		return nil
 	}
 	out := &checksv1.CheckSpec{ResourceId: in.ResourceId.String(), Kind: checkKindToProto[in.Kind],
+		// #nosec G115 -- OpenAPI validates both fields as positive int32 values before this conversion.
 		Target: in.Target, IntervalSeconds: uint32(in.IntervalSeconds), TimeoutSeconds: uint32(in.TimeoutSeconds), Enabled: in.Enabled}
 	if in.Port != nil {
+		// #nosec G115 -- OpenAPI limits ports to 0..65535.
 		out.Port = uint32(*in.Port)
 	}
 	if in.Thresholds != nil {
 		out.Thresholds = &checksv1.Thresholds{MaxDurationMs: in.Thresholds.MaxDurationMs}
 		if in.Thresholds.MinTlsDays != nil {
+			// #nosec G115 -- OpenAPI limits this field to 0..3650.
 			days := uint32(*in.Thresholds.MinTlsDays)
 			out.Thresholds.MinTlsDays = &days
 		}
@@ -46,15 +51,18 @@ func checkFromProto(in *checksv1.Check) api.Check {
 	out := api.Check{Id: id(in.GetId()), OrganizationId: id(in.GetOrganizationId()), ProjectId: id(in.GetProjectId()),
 		CreatedAt: in.GetCreatedAt().AsTime(), UpdatedAt: in.GetUpdatedAt().AsTime(), Spec: api.CheckSpec{
 			ResourceId: id(spec.GetResourceId()), Kind: checkKindFromProto[spec.GetKind()], Target: spec.GetTarget(),
+			// #nosec G115 -- CheckService validates these fields against the OpenAPI bounds before storing them.
 			IntervalSeconds: int32(spec.GetIntervalSeconds()), TimeoutSeconds: int32(spec.GetTimeoutSeconds()), Enabled: spec.GetEnabled(),
 		}}
 	if spec.GetPort() > 0 {
+		// #nosec G115 -- CheckService validates ports to 0..65535.
 		port := int32(spec.GetPort())
 		out.Spec.Port = &port
 	}
 	if x := spec.GetThresholds(); x != nil {
 		out.Spec.Thresholds = &api.CheckThresholds{MaxDurationMs: x.MaxDurationMs}
 		if x.MinTlsDays != nil {
+			// #nosec G115 -- CheckService validates this field to 0..3650.
 			days := int32(x.GetMinTlsDays())
 			out.Spec.Thresholds.MinTlsDays = &days
 		}
@@ -62,6 +70,7 @@ func checkFromProto(in *checksv1.Check) api.Check {
 	return out
 }
 
+// ListChecks returns tenant-scoped check definitions.
 func (h *Handlers) ListChecks(ctx context.Context, r api.ListChecksRequestObject) (api.ListChecksResponseObject, error) {
 	ctx, err := out(ctx)
 	if err != nil {
@@ -79,6 +88,7 @@ func (h *Handlers) ListChecks(ctx context.Context, r api.ListChecksRequestObject
 	return api.ListChecks200JSONResponse{Body: api.CheckList{Items: items, Page: page(resp.GetNextPageToken())}}, nil
 }
 
+// CreateCheck stores a check after upstream validation.
 func (h *Handlers) CreateCheck(ctx context.Context, r api.CreateCheckRequestObject) (api.CreateCheckResponseObject, error) {
 	ctx, err := out(withIdem(ctx, r.Params.IdempotencyKey))
 	if err != nil {
@@ -95,6 +105,7 @@ func (h *Handlers) CreateCheck(ctx context.Context, r api.CreateCheckRequestObje
 	return api.CreateCheck201JSONResponse{Body: checkFromProto(resp.GetCheck())}, nil
 }
 
+// GetCheck returns one tenant-scoped check.
 func (h *Handlers) GetCheck(ctx context.Context, r api.GetCheckRequestObject) (api.GetCheckResponseObject, error) {
 	ctx, err := out(ctx)
 	if err != nil {
@@ -107,6 +118,7 @@ func (h *Handlers) GetCheck(ctx context.Context, r api.GetCheckRequestObject) (a
 	return api.GetCheck200JSONResponse{Body: checkFromProto(resp.GetCheck())}, nil
 }
 
+// UpdateCheck replaces a check specification after upstream validation.
 func (h *Handlers) UpdateCheck(ctx context.Context, r api.UpdateCheckRequestObject) (api.UpdateCheckResponseObject, error) {
 	ctx, err := out(ctx)
 	if err != nil {
@@ -119,6 +131,7 @@ func (h *Handlers) UpdateCheck(ctx context.Context, r api.UpdateCheckRequestObje
 	return api.UpdateCheck200JSONResponse{Body: checkFromProto(resp.GetCheck())}, nil
 }
 
+// DeleteCheck removes a tenant-scoped check.
 func (h *Handlers) DeleteCheck(ctx context.Context, r api.DeleteCheckRequestObject) (api.DeleteCheckResponseObject, error) {
 	ctx, err := out(ctx)
 	if err != nil {
@@ -138,12 +151,17 @@ func checkResultFromProto(in *checksv1.CheckResult) api.CheckResult {
 		out.Outcome = "success"
 	}
 	if in.TlsDaysRemaining != nil {
-		days := int32(in.GetTlsDaysRemaining())
+		remaining := in.GetTlsDaysRemaining()
+		if remaining > math.MaxInt32 {
+			remaining = math.MaxInt32
+		}
+		days := int32(remaining)
 		out.TlsDaysRemaining = &days
 	}
 	return out
 }
 
+// ListCheckResults returns bounded check results for the requested time range.
 func (h *Handlers) ListCheckResults(ctx context.Context, r api.ListCheckResultsRequestObject) (api.ListCheckResultsResponseObject, error) {
 	ctx, err := out(ctx)
 	if err != nil {
@@ -178,6 +196,7 @@ func metricFromProto(in *telemetryv1.MetricsSample) api.MetricSample {
 	return out
 }
 
+// ListMetricSamples returns bounded metrics for the requested time range.
 func (h *Handlers) ListMetricSamples(ctx context.Context, r api.ListMetricSamplesRequestObject) (api.ListMetricSamplesResponseObject, error) {
 	ctx, err := out(ctx)
 	if err != nil {

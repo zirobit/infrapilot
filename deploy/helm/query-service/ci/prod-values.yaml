@@ -1,0 +1,11 @@
+# Representative production render for the query-service's two gRPC dependencies.
+environment: prod
+image:
+  tag: test
+networkPolicy:
+  egress:
+    rules:
+      - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: control-plane}}}]
+        ports: [{port: 9090, protocol: TCP}]
+      - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: stream-processor}}}]
+        ports: [{port: 9090, protocol: TCP}]

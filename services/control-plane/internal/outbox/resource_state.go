@@ -45,6 +45,7 @@ type ResourceState struct {
 	failures      metric.Int64Counter
 }
 
+// New configures a durable resource-state outbox dispatcher.
 func New(pool *postgres.Pool, cfg kafka.Config, deployment string, logger *slog.Logger, meter metric.Meter) (*ResourceState, error) {
 	if strings.TrimSpace(deployment) != deployment || deployment == "" || len(deployment) > 96 {
 		return nil, errors.New("resource outbox: KAFKA_DEPLOYMENT_ID must be 1–96 characters without edge whitespace")
@@ -84,6 +85,7 @@ func (d *ResourceState) Run(ctx context.Context) error {
 		case err != nil:
 			d.failures.Add(ctx, 1)
 			d.log.WarnContext(ctx, "resource state outbox retry", slog.Any("error", err))
+			// #nosec G404 -- retry jitter has no security role.
 			delay = backoff + rand.N(backoff/2)
 			backoff = min(backoff*2, 5*time.Second)
 		case worked:
@@ -99,7 +101,7 @@ func (d *ResourceState) Run(ctx context.Context) error {
 		case <-timer.C:
 		}
 	}
-	return nil
+	return nil //nolint:nilerr // step errors are logged and retried until cancellation.
 }
 
 func (d *ResourceState) step(ctx context.Context) (bool, error) {
@@ -137,6 +139,9 @@ func (d *ResourceState) prepare(ctx context.Context) (bool, error) {
 }
 
 func prepareEnvelope(ctx context.Context, q *db.Queries, row db.LockUnpreparedResourceStateRow) error {
+	if row.Revision <= 0 {
+		return errors.New("resource state revision must be positive")
+	}
 	org, resource, valid := strings.Cut(row.RoutingKey, "/")
 	if !valid || resource == "" {
 		return errors.New("invalid resource state routing key")
@@ -145,6 +150,7 @@ func prepareEnvelope(ctx context.Context, q *db.Queries, row db.LockUnpreparedRe
 	event, err := envelope.New(ctx, envelope.Params{
 		Type: "controlplane.resource.changed", SchemaVersion: 1, OrganizationID: org, SubjectID: resource,
 		OccurredAt: row.CapturedAt, Producer: "control-plane", Payload: &cpv1.ResourceStateChanged{
+			// #nosec G115 -- database revision was checked positive above.
 			ProjectId: row.ProjectID.String(), Status: cpv1.ResourceStateStatus(row.Status), Revision: uint64(row.Revision),
 		},
 	})
@@ -183,8 +189,8 @@ func (d *ResourceState) send(ctx context.Context) (int64, error) {
 		if len(rows) == 0 {
 			return nil
 		}
-		if err := d.publishPartition(ctx, q, partition, rows); err != nil {
-			return err
+		if publishErr := d.publishPartition(ctx, q, partition, rows); publishErr != nil {
+			return publishErr
 		}
 		revisions := make([]int64, len(rows))
 		for i, row := range rows {
@@ -223,7 +229,7 @@ func (d *ResourceState) publishPartition(ctx context.Context, q *db.Queries, par
 	records := make([]*kgo.Record, len(rows))
 	for i, row := range rows {
 		record := &kgo.Record{Topic: resourceStateTopic, Partition: int32(partition), Key: []byte(row.RoutingKey)}
-		if row.Status == int16(cpv1.ResourceStateStatus_RESOURCE_STATE_STATUS_PURGED) {
+		if int32(row.Status) == int32(cpv1.ResourceStateStatus_RESOURCE_STATE_STATUS_PURGED) {
 			record.Headers = append(record.Headers, kgo.RecordHeader{Key: "infrapilot-envelope", Value: row.Payload})
 		} else {
 			record.Value = row.Payload

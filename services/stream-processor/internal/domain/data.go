@@ -11,6 +11,7 @@ import (
 	checksv1 "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/checks/v1"
 )
 
+// MaxRange is the raw query and deduplication retention window.
 const MaxRange = 7 * 24 * time.Hour
 
 // Scope identifies a resource within its owning tenant.
@@ -79,6 +80,7 @@ func ParseID(raw, field string) (uuid.UUID, error) {
 	return id, nil
 }
 
+// ParseScope validates canonical IDs for a tenant, project, and resource.
 func ParseScope(org, project, resource string) (Scope, error) {
 	o, orgErr := ParseID(org, "organization_id")
 	p, projectErr := ParseID(project, "project_id")

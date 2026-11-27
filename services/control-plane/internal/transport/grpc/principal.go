@@ -52,7 +52,7 @@ func PrincipalInterceptor(svc *service.Service, edgeIdentities []string, logger 
 			return nil, status.Error(codes.Unauthenticated, "missing principal")
 		}
 		peer, _ := grpcserver.PeerIdentity(ctx)
-		if !slices.Contains(edgeIdentities, peer) && !(delegatedMethod(info.FullMethod) && slices.Contains(delegated, peer)) {
+		if !slices.Contains(edgeIdentities, peer) && (!delegatedMethod(info.FullMethod) || !slices.Contains(delegated, peer)) {
 			logger.WarnContext(ctx, "principal metadata from a non-edge peer", slog.String("peer_identity", peer))
 			return nil, status.Error(codes.PermissionDenied, "caller may not act for end users")
 		}

@@ -41,7 +41,7 @@ func WithEnvironment(environment map[string]string) Option {
 }
 
 // Load parses T from the environment. Every field without an `envDefault` is required unless it is
-// tagged `env:"NAME,notRequired"` or lives in a nested struct that is itself optional; parsing and
+// given an `envDefault`; parsing and
 // validation errors are aggregated so the operator sees all problems at once.
 func Load[T any](opts ...Option) (T, error) {
 	var o options
@@ -145,7 +145,7 @@ type GRPC struct {
 type GRPCClient struct {
 	// Target in gRPC naming syntax; use dns:///<headless-service>:<port> in Kubernetes so calls are balanced
 	// over all pods.
-	Target string `env:"TARGET"`
+	Target string `env:"TARGET" envDefault:""`
 	// ServerName verified against the server certificate; defaults to the target host.
 	ServerName string `env:"SERVER_NAME" envDefault:""`
 	// ServerIdentity, when set, must equal the server certificate's spiffe:// URI SAN.

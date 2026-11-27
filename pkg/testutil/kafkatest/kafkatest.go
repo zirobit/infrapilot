@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/moby/moby/client"
+	dockerclient "github.com/moby/moby/client"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -19,12 +19,14 @@ import (
 
 const image = "apache/kafka:4.3.2@sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7"
 
+// Topic describes a topic created for an integration test.
 type Topic struct {
 	Name       string
 	Partitions int32
 	Config     map[string]string
 }
 
+// Broker holds a disposable Kafka container and its host address.
 type Broker struct {
 	Container testcontainers.Container
 	Address   string
@@ -38,17 +40,17 @@ func (b Broker) SetPaused(ctx context.Context, paused bool) error {
 	}
 	defer func() { _ = docker.Close() }()
 	if paused {
-		_, err = docker.ContainerPause(ctx, b.Container.GetContainerID(), client.ContainerPauseOptions{})
+		_, err = docker.ContainerPause(ctx, b.Container.GetContainerID(), dockerclient.ContainerPauseOptions{})
 	} else {
-		_, err = docker.ContainerUnpause(ctx, b.Container.GetContainerID(), client.ContainerUnpauseOptions{})
+		_, err = docker.ContainerUnpause(ctx, b.Container.GetContainerID(), dockerclient.ContainerUnpauseOptions{})
 	}
 	return err
 }
 
 // Start starts the pinned Kafka image and creates the supplied topics.
-func Start(t testing.TB, topics ...Topic) Broker {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+func Start(tb testing.TB, topics ...Topic) Broker {
+	tb.Helper()
+	ctx, cancel := context.WithTimeout(tb.Context(), 2*time.Minute)
 	defer cancel()
 	request := testcontainers.ContainerRequest{
 		Image: image, ExposedPorts: []string{"9092/tcp"},
@@ -77,13 +79,13 @@ func Start(t testing.TB, topics ...Topic) Broker {
 	}
 	ctr, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{ContainerRequest: request, Started: true})
 	if ctr != nil {
-		testcontainers.CleanupContainer(t, ctr)
+		testcontainers.CleanupContainer(tb, ctr)
 	}
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	address, err := brokerAddress(ctx, ctr)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	if len(topics) > 0 {
-		require.NoError(t, createTopics(ctx, address, topics))
+		require.NoError(tb, createTopics(ctx, address, topics))
 	}
 	return Broker{Container: ctr, Address: address}
 }
@@ -111,11 +113,11 @@ func brokerAddress(ctx context.Context, ctr testcontainers.Container) (string, e
 }
 
 func createTopics(ctx context.Context, address string, topics []Topic) error {
-	client, err := kafka.NewClient(kafka.Config{Brokers: []string{address}, ClientID: "integration-admin"})
+	kafkaClient, err := kafka.NewClient(kafka.Config{Brokers: []string{address}, ClientID: "integration-admin"})
 	if err != nil {
 		return err
 	}
-	defer client.Close()
+	defer kafkaClient.Close()
 	request := kmsg.NewPtrCreateTopicsRequest()
 	request.TimeoutMillis = 5000
 	for _, topic := range topics {
@@ -126,7 +128,7 @@ func createTopics(ctx context.Context, address string, topics []Topic) error {
 		}
 		request.Topics = append(request.Topics, spec)
 	}
-	result, err := request.RequestWith(ctx, client)
+	result, err := request.RequestWith(ctx, kafkaClient)
 	if err != nil {
 		return fmt.Errorf("create integration topics: %w", err)
 	}
