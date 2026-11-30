@@ -1,4 +1,6 @@
 environment: test
+resources:
+  requests: {cpu: 100m}
 tests:
   enabled: true
 envFrom:

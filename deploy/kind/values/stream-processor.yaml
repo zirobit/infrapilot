@@ -1,5 +1,7 @@
 environment: test
 replicaCount: 2
+resources:
+  requests: {cpu: 100m}
 tests: {enabled: true}
 envFrom:
   - configMapRef: {name: infrapilot-otlp}

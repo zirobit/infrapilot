@@ -216,6 +216,8 @@ jobs:
           kubectl --context kind-infrapilot -n infrapilot-test logs -l app.kubernetes.io/name=conformance --tail=200
           kubectl --context kind-infrapilot -n infrapilot get all,certificates,networkpolicies
           kubectl --context kind-infrapilot -n infrapilot describe pods
+          kubectl --context kind-infrapilot describe node infrapilot-control-plane
+          kubectl --context kind-infrapilot -n infrapilot get events --sort-by=.lastTimestamp
           kubectl --context kind-infrapilot -n infrapilot logs -l app.kubernetes.io/part-of=infrapilot --tail=200 --prefix
           kubectl --context kind-infrapilot -n infrapilot-deps get pods
           docker compose --project-name infrapilot --env-file .env -f deploy/compose/docker-compose.yml --profile '*' logs --tail=100
