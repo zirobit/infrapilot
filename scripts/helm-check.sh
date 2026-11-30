@@ -10,6 +10,9 @@ helm template conformance tests/helm/conformance --namespace infrapilot-test --a
   go tool kubeconform -strict -summary -kubernetes-version "$K8S_VERSION" \
     -schema-location default \
     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+helm lint --strict deploy/kind/deps
+helm template infrapilot-deps deploy/kind/deps --namespace infrapilot-deps |
+  go tool kubeconform -strict -summary -kubernetes-version "$K8S_VERSION"
 # Service charts: strict lint and schema validation as a production render. Each chart's ci/prod-values.yaml names a
 # representative egress rule per dependency (the library refuses staging/prod renders without them); telemetry
 # egress is added the way environments add it (extraRules).

@@ -1,0 +1,176 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: timescaledb-init}
+data:
+  01-roles.sh: |
+{{ .Files.Get "files/01-roles.sh" | indent 4 }}
+  02-streamprocessor.sh: |
+{{ .Files.Get "files/02-streamprocessor.sh" | indent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: timescaledb}
+spec:
+  selector: {app: timescaledb}
+  ports: [{name: postgres, port: 5432, targetPort: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: timescaledb}
+spec:
+  serviceName: timescaledb
+  replicas: 1
+  selector: {matchLabels: {app: timescaledb}}
+  template:
+    metadata: {labels: {app: timescaledb}}
+    spec:
+      securityContext:
+        fsGroup: 70
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: timescaledb
+          image: {{ .Values.timescaledb.image }}
+          args: ["-c", "max_connections=150", "-c", "shared_preload_libraries=timescaledb,pg_stat_statements"]
+          env:
+            - {name: POSTGRES_USER, value: postgres}
+            - {name: POSTGRES_DB, value: postgres}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: deps-credentials, key: postgres-password}}
+            - name: KEYCLOAK_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: deps-credentials, key: keycloak-db-password}}
+            - name: INFRAPILOT_SERVICE_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: deps-credentials, key: service-db-password}}
+            - {name: INFRAPILOT_SERVICES, value: streamprocessor}
+            - {name: TIMESCALEDB_TELEMETRY, value: "off"}
+            - {name: NO_TS_TUNE, value: "true"}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports: [{name: postgres, containerPort: 5432}]
+          readinessProbe:
+            exec: {command: ["pg_isready", "-U", "postgres", "-d", "streamprocessor"]}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 250m, memory: 192Mi}
+            limits: {memory: 768Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL], add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+      volumes:
+        - name: init
+          configMap: {name: timescaledb-init, defaultMode: 0550}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: {{ .Values.timescaledb.storage }}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: kafka}
+spec:
+  publishNotReadyAddresses: true
+  selector: {app: kafka}
+  ports:
+    - {name: broker, port: 9092, targetPort: 9092}
+    - {name: controller, port: 29093, targetPort: 29093}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: kafka}
+spec:
+  serviceName: kafka
+  replicas: 1
+  selector: {matchLabels: {app: kafka}}
+  template:
+    metadata: {labels: {app: kafka}}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: kafka
+          image: {{ .Values.kafka.image }}
+          env:
+            - {name: CLUSTER_ID, value: PPAVlMrJQEW4p2J14OQO7A}
+            - {name: KAFKA_NODE_ID, value: "1"}
+            - {name: KAFKA_PROCESS_ROLES, value: "broker,controller"}
+            - {name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@localhost:29093"}
+            - {name: KAFKA_CONTROLLER_LISTENER_NAMES, value: CONTROLLER}
+            - {name: KAFKA_INTER_BROKER_LISTENER_NAME, value: INTERNAL}
+            - {name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"}
+            - {name: KAFKA_LISTENERS, value: "INTERNAL://:9092,CONTROLLER://:29093"}
+            - {name: KAFKA_ADVERTISED_LISTENERS, value: "INTERNAL://kafka.{{ .Release.Namespace }}.svc:9092"}
+            - {name: KAFKA_LOG_DIRS, value: /var/lib/kafka/data}
+            - {name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "false"}
+            - {name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1"}
+            - {name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1"}
+            - {name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1"}
+            - {name: KAFKA_HEAP_OPTS, value: "-Xms256m -Xmx512m"}
+          ports: [{name: broker, containerPort: 9092}]
+          readinessProbe:
+            tcpSocket: {port: broker}
+            periodSeconds: 10
+            failureThreshold: 12
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/kafka/data}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: {{ .Values.kafka.storage }}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: kafka-topics}
+data:
+  provision-topics.sh: |
+{{ .Files.Get "files/provision-topics.sh" | indent 4 }}
+  topics.conf: |
+{{ .Files.Get "files/topics.conf" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topics
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata: {labels: {app: kafka-topics}}
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: provision
+          image: {{ .Values.kafka.image }}
+          command: ["/bin/bash", "/etc/kafka-topics/provision-topics.sh", "local", "kafka:9092"]
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: topics, mountPath: /etc/kafka-topics, readOnly: true}
+      volumes:
+        - name: topics
+          configMap: {name: kafka-topics}

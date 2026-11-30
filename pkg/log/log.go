@@ -43,6 +43,9 @@ func New(cfg Config, w io.Writer, service, version, environment string, extra ..
 	}
 	handlers := []slog.Handler{base}
 	for _, h := range extra {
+		if h == nil {
+			continue
+		}
 		handlers = append(handlers, &levelFilter{Handler: h, level: level})
 	}
 	out := handlers[0]

@@ -19,19 +19,19 @@ import (
 type settings struct {
 	config.Common
 	ControlPlane      config.GRPCClient `envPrefix:"CONTROL_PLANE_"`
-	DatabaseURL       string            `env:"DATABASE_URL"`
-	BatchDatabaseURL  string            `env:"BATCH_DATABASE_URL"`
-	MigrationURL      string            `env:"MIGRATION_DATABASE_URL"`
+	DatabaseURL       string            `env:"DATABASE_URL" envDefault:""`
+	BatchDatabaseURL  string            `env:"BATCH_DATABASE_URL" envDefault:""`
+	MigrationURL      string            `env:"MIGRATION_DATABASE_URL" envDefault:""`
 	MigrateTimeout    time.Duration     `env:"MIGRATE_TIMEOUT" envDefault:"9m"`
 	DBMaxConns        int32             `env:"DB_MAX_CONNS" envDefault:"10"`
 	Workers           int32             `env:"WORKERS" envDefault:"32"`
 	TenantConcurrency int32             `env:"TENANT_CONCURRENCY" envDefault:"8"`
-	EdgeIdentities    []string          `env:"EDGE_IDENTITIES" envSeparator:","`
-	DenyCIDRs         []string          `env:"PROBE_DENY_CIDRS" envSeparator:","`
-	Brokers           []string          `env:"KAFKA_BROKERS" envSeparator:","`
-	KafkaCA           string            `env:"KAFKA_CA_FILE"`
-	KafkaCert         string            `env:"KAFKA_CERT_FILE"`
-	KafkaKey          string            `env:"KAFKA_KEY_FILE"`
+	EdgeIdentities    []string          `env:"EDGE_IDENTITIES" envSeparator:"," envDefault:""`
+	DenyCIDRs         []string          `env:"PROBE_DENY_CIDRS" envSeparator:"," envDefault:""`
+	Brokers           []string          `env:"KAFKA_BROKERS" envSeparator:"," envDefault:""`
+	KafkaCA           string            `env:"KAFKA_CA_FILE" envDefault:""`
+	KafkaCert         string            `env:"KAFKA_CERT_FILE" envDefault:""`
+	KafkaKey          string            `env:"KAFKA_KEY_FILE" envDefault:""`
 }
 
 func (c *settings) Validate() error {

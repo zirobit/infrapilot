@@ -1,0 +1,38 @@
+environment: test
+replicaCount: 2
+tests: {enabled: true}
+envFrom:
+  - configMapRef: {name: infrapilot-otlp}
+extraEnv:
+  - {name: KAFKA_BROKERS, value: kafka.infrapilot-deps.svc:9092}
+networkPolicy:
+  egress:
+    rules:
+      - to:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+            podSelector: {matchLabels: {app: timescaledb}}
+        ports: [{port: 5432, protocol: TCP}]
+      - to:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+            podSelector: {matchLabels: {app: kafka}}
+        ports: [{port: 9092, protocol: TCP}]
+migration:
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+          podSelector: {matchLabels: {app: timescaledb}}
+      ports: [{port: 5432, protocol: TCP}]
+cronJobs:
+  - name: purge
+    schedule: "23 * * * *"
+    args: [purge]
+    env:
+      - name: BATCH_DATABASE_URL
+        valueFrom: {secretKeyRef: {name: stream-processor-db, key: batch-url}}
+    envFrom:
+      - configMapRef: {name: infrapilot-otlp}
+    egress:
+      - to:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+            podSelector: {matchLabels: {app: timescaledb}}
+        ports: [{port: 5432, protocol: TCP}]

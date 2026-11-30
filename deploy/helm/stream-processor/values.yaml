@@ -1,0 +1,34 @@
+environment: ""
+image: {repository: infrapilot/stream-processor, tag: ""}
+replicaCount: 2
+ports: {http: 0, admin: 8081, grpc: 9090}
+resources:
+  requests: {cpu: 250m, memory: 192Mi}
+  limits: {memory: 512Mi}
+tls: {enabled: true}
+env:
+  - name: DATABASE_URL
+    valueFrom: {secretKeyRef: {name: stream-processor-db, key: app-url}}
+  - name: READ_DATABASE_URL
+    valueFrom: {secretKeyRef: {name: stream-processor-db, key: reader-url}}
+  - {name: QUERY_IDENTITIES, value: "spiffe://infrapilot.local/ns/infrapilot/sa/query-service"}
+networkPolicy:
+  ingress:
+    - podSelector: {matchLabels: {app.kubernetes.io/name: query-service}}
+  egress:
+    rules: []
+migration:
+  enabled: true
+  args: [migrate]
+  env:
+    - name: MIGRATION_DATABASE_URL
+      valueFrom: {secretKeyRef: {name: stream-processor-db, key: migrator-url}}
+  egress: []
+cronJobs:
+  - name: purge
+    schedule: "23 * * * *"
+    args: [purge]
+    env:
+      - name: BATCH_DATABASE_URL
+        valueFrom: {secretKeyRef: {name: stream-processor-db, key: batch-url}}
+    egress: []

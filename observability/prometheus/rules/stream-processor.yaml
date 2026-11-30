@@ -1,0 +1,17 @@
+groups:
+  - name: infrapilot-stream-processor
+    rules:
+      - alert: StreamProcessorConsumerLag
+        expr: stream_processor_consumer_lag{job="stream-processor"} > 1000
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Stream processor partition is more than 1,000 records behind"
+          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/stream-processor.md#streamprocessorconsumerlag
+      - alert: StreamProcessorPartitionPaused
+        expr: stream_processor_consumer_partition_paused{job="stream-processor"} == 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Stream processor partition has remained paused"
+          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/stream-processor.md#streamprocessorpartitionpaused

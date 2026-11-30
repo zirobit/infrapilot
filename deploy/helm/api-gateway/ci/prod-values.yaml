@@ -6,6 +6,10 @@ networkPolicy:
       - to:
           - podSelector: {matchLabels: {app.kubernetes.io/name: control-plane}}
         ports: [{port: 9090, protocol: TCP}]
+      - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: check-runner}}}]
+        ports: [{port: 9090, protocol: TCP}]
+      - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: query-service}}}]
+        ports: [{port: 9090, protocol: TCP}]
       - to: [{ipBlock: {cidr: 10.20.1.0/24}}]   # Redis
         ports: [{port: 6379, protocol: TCP}]
       - to: [{ipBlock: {cidr: 10.20.2.0/24}}]   # identity provider (JWKS)

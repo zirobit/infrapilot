@@ -1,0 +1,29 @@
+environment: prod
+image: {tag: test}
+extraEnv:
+  - {name: KAFKA_BROKERS, value: kafka-bootstrap.infrapilot-deps.svc:9093}
+  - {name: KAFKA_CA_FILE, value: /etc/infrapilot/kafka/ca.crt}
+  - {name: KAFKA_CERT_FILE, value: /etc/infrapilot/kafka/tls.crt}
+  - {name: KAFKA_KEY_FILE, value: /etc/infrapilot/kafka/tls.key}
+extraVolumeMounts:
+  - {name: kafka, mountPath: /etc/infrapilot/kafka, readOnly: true}
+extraVolumes:
+  - name: kafka
+    secret: {secretName: check-runner-kafka, defaultMode: 0440}
+networkPolicy:
+  egress:
+    rules:
+      - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: control-plane}}}]
+        ports: [{port: 9090, protocol: TCP}]
+      - to: [{ipBlock: {cidr: 10.20.0.0/24}}]
+        ports: [{port: 5432, protocol: TCP}]
+      - to: [{ipBlock: {cidr: 10.21.0.0/24}}]
+        ports: [{port: 9093, protocol: TCP}]
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3]
+migration:
+  egress:
+    - to: [{ipBlock: {cidr: 10.20.0.0/24}}]
+      ports: [{port: 5432, protocol: TCP}]

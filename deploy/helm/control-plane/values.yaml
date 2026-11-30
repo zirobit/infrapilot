@@ -25,6 +25,9 @@ env:
   # Workload identities allowed to act for end users (ADR-0025): the api-gateway's ServiceAccount.
   - name: EDGE_IDENTITIES
     value: spiffe://infrapilot.local/ns/infrapilot/sa/api-gateway
+  - {name: INGESTION_IDENTITIES, value: "spiffe://infrapilot.local/ns/infrapilot/sa/telemetry-ingestion"}
+  - {name: DELEGATED_READER_IDENTITIES, value: "spiffe://infrapilot.local/ns/infrapilot/sa/query-service,spiffe://infrapilot.local/ns/infrapilot/sa/check-runner"}
+  - {name: KAFKA_DEPLOYMENT_ID, value: control-plane}
   - name: DB_MAX_CONNS
     value: "10"
   # Clients balance over the headless Service by DNS and re-resolve when a connection is recycled: a short maximum
@@ -36,6 +39,9 @@ networkPolicy:
     - podSelector:
         matchLabels:
           app.kubernetes.io/name: api-gateway
+    - podSelector: {matchLabels: {app.kubernetes.io/name: check-runner}}
+    - podSelector: {matchLabels: {app.kubernetes.io/name: query-service}}
+    - podSelector: {matchLabels: {app.kubernetes.io/name: telemetry-ingestion}}
   egress:
     rules: []   # the database; set per environment
 migration:

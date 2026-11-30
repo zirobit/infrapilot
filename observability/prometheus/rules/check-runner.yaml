@@ -1,0 +1,18 @@
+groups:
+  - name: infrapilot-check-runner
+    rules:
+      - alert: CheckRunnerSchedulingDrift
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(checkrunner_scheduling_drift_seconds_bucket{job="check-runner"}[10m]))) > 5
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Check scheduling p95 drift exceeds five seconds"
+          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/check-runner.md#checkrunnerschedulingdrift
+      - alert: CheckRunnerOutboxBacklog
+        expr: checkrunner_outbox_oldest_seconds{job="check-runner"} > 300
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Committed check results have waited over five minutes for publication"
+          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/check-runner.md#checkrunneroutboxbacklog

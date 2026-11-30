@@ -1,0 +1,32 @@
+rule_files:
+  - ../rules/stream-processor.yaml
+evaluation_interval: 1m
+tests:
+  - name: sustained lag and pause
+    interval: 1m
+    input_series:
+      - series: 'stream_processor_consumer_lag{job="stream-processor",topic="check.results.v1",partition="0"}'
+        values: '1500+0x20'
+      - series: 'stream_processor_consumer_partition_paused{job="stream-processor",topic="check.results.v1",partition="0"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: StreamProcessorPartitionPaused
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: StreamProcessorPartitionPaused
+        exp_alerts:
+          - exp_labels: {severity: warning, job: stream-processor, topic: check.results.v1, partition: "0"}
+            exp_annotations:
+              summary: "Stream processor partition has remained paused"
+              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/stream-processor.md#streamprocessorpartitionpaused
+      - eval_time: 9m
+        alertname: StreamProcessorConsumerLag
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: StreamProcessorConsumerLag
+        exp_alerts:
+          - exp_labels: {severity: warning, job: stream-processor, topic: check.results.v1, partition: "0"}
+            exp_annotations:
+              summary: "Stream processor partition is more than 1,000 records behind"
+              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/stream-processor.md#streamprocessorconsumerlag

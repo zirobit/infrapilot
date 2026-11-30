@@ -1,0 +1,47 @@
+{
+  "uid": "infrapilot-check-runner",
+  "title": "InfraPilot / check runner",
+  "tags": ["infrapilot", "check-runner"],
+  "schemaVersion": 39,
+  "time": {"from": "now-1h", "to": "now"},
+  "refresh": "30s",
+  "editable": false,
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Scheduling drift p95",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(checkrunner_scheduling_drift_seconds_bucket{job=\"check-runner\"}[$__rate_interval])))", "legendFormat": "p95 drift"}],
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []}
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Fenced stale completions",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [{"refId": "A", "expr": "sum(rate(checkrunner_fenced_completions_total{job=\"check-runner\"}[$__rate_interval]))", "legendFormat": "per second"}],
+      "fieldConfig": {"defaults": {"unit": "ops", "min": 0}, "overrides": []}
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Result outbox backlog",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [{"refId": "A", "expr": "checkrunner_outbox_pending{job=\"check-runner\"}", "legendFormat": "pending"}],
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []}
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Oldest unsent result",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "targets": [{"refId": "A", "expr": "checkrunner_outbox_oldest_seconds{job=\"check-runner\"}", "legendFormat": "age"}],
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []}
+    }
+  ]
+}

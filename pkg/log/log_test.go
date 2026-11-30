@@ -47,6 +47,13 @@ func TestNew_StandardFields(t *testing.T) {
 	require.NotEmpty(t, rec["time"])
 }
 
+func TestNew_NilExtraHandler(t *testing.T) {
+	t.Parallel()
+	l, buf := newLogger(t, nil)
+	l.Info("started")
+	require.Equal(t, "started", lastRecord(t, buf)["msg"])
+}
+
 func TestNew_RejectsBadConfig(t *testing.T) {
 	t.Parallel()
 	_, err := log.New(log.Config{Level: "loud"}, &bytes.Buffer{}, "s", "v", "e")

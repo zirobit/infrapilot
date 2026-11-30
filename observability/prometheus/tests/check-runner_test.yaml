@@ -1,0 +1,20 @@
+rule_files:
+  - ../rules/check-runner.yaml
+evaluation_interval: 1m
+tests:
+  - name: committed results cannot publish for five minutes
+    interval: 1m
+    input_series:
+      - series: 'checkrunner_outbox_oldest_seconds{job="check-runner"}'
+        values: '360+60x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CheckRunnerOutboxBacklog
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: CheckRunnerOutboxBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, job: check-runner}
+            exp_annotations:
+              summary: "Committed check results have waited over five minutes for publication"
+              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/check-runner.md#checkrunneroutboxbacklog

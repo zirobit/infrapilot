@@ -41,6 +41,19 @@ rejoin from durable offsets. Open transactions have timeouts and connection coun
 3. Confirm backlog declines and stalled partitions resume. Recover offsets only after assessing the impact
    of input-topic retention and the raw storage horizon. Check the owning database before any reset.
 
+## StreamProcessorConsumerLag
+
+This alert fires when a topic partition stays more than 1,000 records behind for ten minutes.
+Compare lag with the paused-partition gauge, database latency, and incoming rate. Follow the
+consumer-lag procedure above. If the source topic is near its retention limit, prioritize restoring
+the consumer before records expire; do not reset offsets without checking durable records.
+
+## StreamProcessorPartitionPaused
+
+This alert fires when a partition stays paused for five minutes. Inspect the batch write trace,
+TimescaleDB locks, and the source and DLQ offsets. A paused partition is expected while one batch
+is being committed; sustained pauses indicate a stalled dependency or poison record.
+
 ## Threshold signal outbox
 
 Inspect `stream_processor_signal_outbox_pending` and `stream_processor_signal_outbox_oldest_seconds`.
