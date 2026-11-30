@@ -33,7 +33,7 @@ OTLP_EGRESS_CIDR ?= $(shell docker exec $(KIND_CLUSTER)-control-plane getent aho
 HELM_RELEASE ?= conformance
 HELM_NAMESPACE ?= infrapilot-test
 
-.PHONY: kind-platform kind-deps images deploy-services deploy-services-only undeploy-services e2e-services load-smoke
+.PHONY: kind-platform kind-deps images deploy-services deploy-services-only undeploy-services e2e-services e2e-m03 load-m03 chaos-m03 load-smoke
 .PHONY: help bootstrap gen fmt fmt-check lint lint-go lint-proto lint-helm lint-obs lint-docker vuln db-provision deploy-only undeploy \
         test test-integration verify secrets up down ps logs cluster cluster-down image deploy e2e clean
 
@@ -158,7 +158,7 @@ e2e: ## Verify the deployed conformance service reports traces/metrics to the ob
 CERT_MANAGER_VERSION ?= v1.19.1
 SERVICES_NAMESPACE ?= infrapilot
 DEPS_NAMESPACE ?= infrapilot-deps
-SERVICES ?= control-plane api-gateway
+SERVICES ?= control-plane stream-processor check-runner query-service telemetry-ingestion api-gateway
 SERVICE_TAG ?= $(GIT_REV)
 
 kind-platform: ## Install cert-manager and the internal CA issuer into kind (idempotent)
@@ -175,6 +175,8 @@ kind-deps: ## Install PostgreSQL, Redis and Keycloak for the services into kind 
 	@kubectl --context $(KUBE_CONTEXT) label namespace $(DEPS_NAMESPACE) --overwrite pod-security.kubernetes.io/enforce=baseline >/dev/null
 	@helm --kube-context $(KUBE_CONTEXT) upgrade --install infrapilot-deps $(ROOT)/deploy/kind/deps --namespace $(DEPS_NAMESPACE) \
 	    --set servicesNamespace=$(SERVICES_NAMESPACE) --set otlp.endpoint=$(OTLP_ENDPOINT) --wait --timeout 600s
+	@kubectl --context $(KUBE_CONTEXT) -n $(DEPS_NAMESPACE) exec statefulset/postgres -- \
+	    bash /docker-entrypoint-initdb.d/01-roles.sh >/dev/null
 
 images: ## Build the service images (tag: git revision)
 	@for s in $(SERVICES); do docker build -q -f $(ROOT)/services/$$s/Dockerfile --build-arg REVISION=$(GIT_REV) \
@@ -197,6 +199,18 @@ deploy-services-only: ## Load already built infrapilot/<service>:SERVICE_TAG ima
 e2e-services: ## End-to-end checks of the deployed services: API, cross-service traces, metrics, retention job (needs make up PROFILE=obs)
 	@cd $(ROOT)/tests && KUBE_CONTEXT=$(KUBE_CONTEXT) SERVICES_NAMESPACE=$(SERVICES_NAMESPACE) DEPS_NAMESPACE=$(DEPS_NAMESPACE) \
 	    $(GO) test -count=1 -timeout 10m -tags e2e -run 'TestE2E_Services' ./e2e/...
+
+e2e-m03: ## End-to-end check from public API through Kafka, TimescaleDB and the result API
+	@cd $(ROOT)/tests && KUBE_CONTEXT=$(KUBE_CONTEXT) SERVICES_NAMESPACE=$(SERVICES_NAMESPACE) DEPS_NAMESPACE=$(DEPS_NAMESPACE) \
+	    $(GO) test -count=1 -timeout 5m -tags e2e -run '^TestE2E_M03$$' ./e2e/...
+
+load-m03: ## Verify 10k-check scheduling drift and F07 backpressure on kind
+	@KUBE_CONTEXT=$(KUBE_CONTEXT) SERVICES_NAMESPACE=$(SERVICES_NAMESPACE) DEPS_NAMESPACE=$(DEPS_NAMESPACE) \
+	    $(ROOT)/tests/load/m03-acceptance.sh
+
+chaos-m03: ## Verify F05 lease recovery after a check-runner pod is killed
+	@KUBE_CONTEXT=$(KUBE_CONTEXT) SERVICES_NAMESPACE=$(SERVICES_NAMESPACE) DEPS_NAMESPACE=$(DEPS_NAMESPACE) \
+	    $(ROOT)/tests/chaos/m03-f05.sh
 
 LOAD_EVIDENCE ?= $(ROOT)/.local-evidence/M02
 

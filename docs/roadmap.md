@@ -43,7 +43,7 @@ Status values: `not started` · `in progress` · `done`. Update this file when a
 F01, F02, F03 tests; `EXPLAIN ANALYZE` for list endpoints; k6 smoke test p99 < 300 ms at 200 rps on kind;
 dashboards + alerts + runbooks for both services.
 
-## M03 — Checks & telemetry pipeline · status: in progress
+## M03 — Checks & telemetry pipeline · status: done
 
 **Scope:** compose profile `stream` (Kafka KRaft, TimescaleDB); `pkg/` additions driven by this milestone:
 outbox table + dispatcher, Kafka producer/consumer framework (retries, DLQ, lag metrics, pause/resume),

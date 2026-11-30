@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ms="${1:-}"
-REMOTE_PATTERN="${INFRAPILOT_REMOTE_PATTERN:-^git@github-new:bytepharaoh/}"
+REMOTE_PATTERN="${INFRAPILOT_REMOTE_PATTERN:-^git@github\.com:bytepharaoh/}"
 
 fail() { echo "publish: $*" >&2; exit 1; }
 

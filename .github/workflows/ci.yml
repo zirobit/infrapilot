@@ -119,6 +119,10 @@ jobs:
         include:
           - {image: conformance, dockerfile: tests/platform/conformance/Dockerfile}
           - {image: control-plane, dockerfile: services/control-plane/Dockerfile}
+          - {image: check-runner, dockerfile: services/check-runner/Dockerfile}
+          - {image: stream-processor, dockerfile: services/stream-processor/Dockerfile}
+          - {image: query-service, dockerfile: services/query-service/Dockerfile}
+          - {image: telemetry-ingestion, dockerfile: services/telemetry-ingestion/Dockerfile}
           - {image: api-gateway, dockerfile: services/api-gateway/Dockerfile}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -192,12 +196,18 @@ jobs:
         run: make deploy-only CONFORMANCE_IMAGE=infrapilot/conformance:ci OTLP_ENDPOINT=172.17.0.1:4317
       - name: e2e (traces in Tempo, metrics in Prometheus, logs in Loki)
         run: make e2e
-      - name: Services platform (cert-manager, internal CA) and dependencies (Postgres, Redis, Keycloak)
+      - name: Services platform and M03 dependencies
         run: make kind-platform kind-deps OTLP_ENDPOINT=172.17.0.1:4317
       - name: Deploy the scanned service images and run their helm tests
         run: make deploy-services-only SERVICE_TAG=ci OTLP_ENDPOINT=172.17.0.1:4317
       - name: Services e2e (API, traces across services, metrics, retention job)
         run: make e2e-services
+      - name: M03 API to result e2e
+        run: make e2e-m03
+      - name: M03 scheduler load and TimescaleDB backpressure
+        run: make load-m03
+      - name: M03 runner failure recovery
+        run: make chaos-m03
       - name: Diagnostics on failure
         if: failure()
         run: |
