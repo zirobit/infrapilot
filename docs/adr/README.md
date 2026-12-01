@@ -37,5 +37,8 @@ and list it in the milestone report so the owner can review it later.
 | [0029](0029-otlp-ingestion-milestones.md) | OTLP metrics in M03, agent identity in M05, and logs and traces in M06 |
 | [0030](0030-tenant-isolated-timescale-storage.md) | Timescale rowstore RLS, transactional rollups, TOAST compression and owner-served reads (refines 0007) |
 | [0031](0031-ordered-resource-state.md) | Transactional resource lifecycle capture, ordered delivery and compacted-topic recovery (refines 0005/0018) |
+| [0032](0032-check-runner-runtime-policy.md) | Check runner probe policy |
+| [0033](0033-otlp-ingestion-limits.md) | OTLP admission limits |
+| [0034](0034-incident-correlation-and-delivery.md) | Incident correlation, observation ordering and notification delivery identity |
 
 Template: [0000-template.md](0000-template.md)

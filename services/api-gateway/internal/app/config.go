@@ -32,9 +32,11 @@ type Config struct {
 		DB       int    `env:"DB" envDefault:"0"`
 		TLS      bool   `env:"TLS" envDefault:"false"`
 	} `envPrefix:"REDIS_"`
-	ControlPlane config.GRPCClient `envPrefix:"CONTROLPLANE_"`
-	CheckRunner  config.GRPCClient `envPrefix:"CHECKRUNNER_"`
-	QueryService config.GRPCClient `envPrefix:"QUERYSERVICE_"`
+	ControlPlane   config.GRPCClient `envPrefix:"CONTROLPLANE_"`
+	CheckRunner    config.GRPCClient `envPrefix:"CHECKRUNNER_"`
+	QueryService   config.GRPCClient `envPrefix:"QUERYSERVICE_"`
+	Notifications  config.GRPCClient `envPrefix:"NOTIFICATIONS_"`
+	IncidentEngine config.GRPCClient `envPrefix:"INCIDENTENGINE_"`
 	// CORSAllowedOrigins lists browser origins (the dashboard).
 	CORSAllowedOrigins []string `env:"CORS_ALLOWED_ORIGINS" envSeparator:"," envDefault:""`
 	// TrustedProxies are CIDRs whose X-Forwarded-For is believed (ingress controller pods).
@@ -102,6 +104,16 @@ func (c *Config) Validate() error {
 	if c.QueryService.Target != "" {
 		if err := c.QueryService.ValidateFor(c.Environment); err != nil {
 			errs = append(errs, fmt.Errorf("QUERYSERVICE_*: %w", err))
+		}
+	}
+	if c.Notifications.Target != "" {
+		if err := c.Notifications.ValidateFor(c.Environment); err != nil {
+			errs = append(errs, fmt.Errorf("NOTIFICATIONS_*: %w", err))
+		}
+	}
+	if c.IncidentEngine.Target != "" {
+		if err := c.IncidentEngine.ValidateFor(c.Environment); err != nil {
+			errs = append(errs, fmt.Errorf("INCIDENTENGINE_*: %w", err))
 		}
 	}
 	for _, o := range c.CORSAllowedOrigins {

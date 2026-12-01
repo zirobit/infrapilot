@@ -1,0 +1,40 @@
+environment: test
+replicaCount: 1
+resources:
+  requests: {cpu: 50m}
+tests: {enabled: true}
+envFrom:
+  - configMapRef: {name: infrapilot-otlp}
+  - secretRef: {name: notification-smtp, optional: true}
+extraEnv:
+  - {name: SMTP_ADDRESS, value: "m04-mail.infrapilot-deps.svc:1465"}
+  - {name: SMTP_FROM, value: "infrapilot@monitor.test"}
+  - {name: SMTP_CA_FILE, value: /etc/infrapilot/tls/ca.crt}
+networkPolicy:
+  egress:
+    rules:
+      - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: control-plane}}}]
+        ports: [{port: 9090, protocol: TCP}]
+      - to:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+            podSelector: {matchLabels: {app: postgres}}
+        ports: [{port: 5432, protocol: TCP}]
+      - to:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+            podSelector: {matchLabels: {app: m04-mail}}
+        ports: [{port: 1465, protocol: TCP}]
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3]
+        ports: [{port: 443, protocol: TCP}, {port: 465, protocol: TCP}]
+      - to:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+            podSelector: {matchLabels: {app: rabbitmq}}
+        ports: [{port: 5672, protocol: TCP}]
+migration:
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+          podSelector: {matchLabels: {app: postgres}}
+      ports: [{port: 5432, protocol: TCP}]

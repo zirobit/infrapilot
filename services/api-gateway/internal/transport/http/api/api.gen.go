@@ -42,6 +42,54 @@ func (e AuditEventActorKind) Valid() bool {
 	}
 }
 
+// Defines values for ChannelConfigKind.
+const (
+	Email    ChannelConfigKind = "email"
+	Slack    ChannelConfigKind = "slack"
+	Telegram ChannelConfigKind = "telegram"
+	Webhook  ChannelConfigKind = "webhook"
+)
+
+// Valid indicates whether the value is a known member of the ChannelConfigKind enum.
+func (e ChannelConfigKind) Valid() bool {
+	switch e {
+	case Email:
+		return true
+	case Slack:
+		return true
+	case Telegram:
+		return true
+	case Webhook:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChannelConfigStates.
+const (
+	Acknowledged ChannelConfigStates = "acknowledged"
+	Reopened     ChannelConfigStates = "reopened"
+	Resolved     ChannelConfigStates = "resolved"
+	Triggered    ChannelConfigStates = "triggered"
+)
+
+// Valid indicates whether the value is a known member of the ChannelConfigStates enum.
+func (e ChannelConfigStates) Valid() bool {
+	switch e {
+	case Acknowledged:
+		return true
+	case Reopened:
+		return true
+	case Resolved:
+		return true
+	case Triggered:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckKind.
 const (
 	Dns  CheckKind = "dns"
@@ -228,6 +276,11 @@ type AddMember struct {
 	Role  Role                `json:"role"`
 }
 
+// AlertRuleSetting defines model for AlertRuleSetting.
+type AlertRuleSetting struct {
+	Enabled bool `json:"enabled"`
+}
+
 // ApiKey defines model for ApiKey.
 type ApiKey struct {
 	CreateTime     time.Time          `json:"create_time"`
@@ -277,6 +330,25 @@ type AuditEventList struct {
 
 	// Page Cursor pagination metadata returned by every list endpoint.
 	Page PageInfo `json:"page"`
+}
+
+// ChannelConfig defines model for ChannelConfig.
+type ChannelConfig struct {
+	Destination string                `json:"destination"`
+	Enabled     bool                  `json:"enabled"`
+	Kind        ChannelConfigKind     `json:"kind"`
+	States      []ChannelConfigStates `json:"states"`
+}
+
+// ChannelConfigKind defines model for ChannelConfig.Kind.
+type ChannelConfigKind string
+
+// ChannelConfigStates defines model for ChannelConfig.States.
+type ChannelConfigStates string
+
+// ChannelList defines model for ChannelList.
+type ChannelList struct {
+	Items []NotificationChannel `json:"items"`
 }
 
 // Check defines model for Check.
@@ -394,6 +466,23 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// IncidentEntry defines model for IncidentEntry.
+type IncidentEntry struct {
+	ChangedAt  time.Time          `json:"changed_at"`
+	CheckId    openapi_types.UUID `json:"check_id"`
+	IncidentId openapi_types.UUID `json:"incident_id"`
+	ProjectId  openapi_types.UUID `json:"project_id"`
+	ResourceId openapi_types.UUID `json:"resource_id"`
+	Revision   int64              `json:"revision"`
+	RuleId     openapi_types.UUID `json:"rule_id"`
+	State      string             `json:"state"`
+}
+
+// IncidentList defines model for IncidentList.
+type IncidentList struct {
+	Items []IncidentEntry `json:"items"`
+}
+
 // Labels Keys match ^[a-z][a-z0-9_.-]{0,62}$.
 type Labels map[string]string
 
@@ -437,6 +526,12 @@ type MetricSampleList struct {
 
 // Name defines model for Name.
 type Name = string
+
+// NotificationChannel defines model for NotificationChannel.
+type NotificationChannel struct {
+	Config ChannelConfig      `json:"config"`
+	Id     openapi_types.UUID `json:"id"`
+}
 
 // Organization defines model for Organization.
 type Organization struct {
@@ -693,6 +788,21 @@ type CreateCheckParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// ListIncidentsParams defines parameters for ListIncidents.
+type ListIncidentsParams struct {
+	AfterIncidentId *openapi_types.UUID `form:"after_incident_id,omitempty" json:"after_incident_id,omitempty"`
+}
+
+// AcknowledgeIncidentJSONBody defines parameters for AcknowledgeIncident.
+type AcknowledgeIncidentJSONBody struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+}
+
+// GetIncidentTimelineParams defines parameters for GetIncidentTimeline.
+type GetIncidentTimelineParams struct {
+	AfterRevision *int64 `form:"after_revision,omitempty" json:"after_revision,omitempty"`
+}
+
 // ListResourcesParams defines parameters for ListResources.
 type ListResourcesParams struct {
 	// Limit Maximum number of items to return.
@@ -763,11 +873,20 @@ type CreateProjectJSONRequestBody = CreateProject
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = UpdateProject
 
+// SetAlertRuleJSONRequestBody defines body for SetAlertRule for application/json ContentType.
+type SetAlertRuleJSONRequestBody = AlertRuleSetting
+
 // CreateCheckJSONRequestBody defines body for CreateCheck for application/json ContentType.
 type CreateCheckJSONRequestBody = CheckSpec
 
 // UpdateCheckJSONRequestBody defines body for UpdateCheck for application/json ContentType.
 type UpdateCheckJSONRequestBody = CheckSpec
+
+// AcknowledgeIncidentJSONRequestBody defines body for AcknowledgeIncident for application/json ContentType.
+type AcknowledgeIncidentJSONRequestBody AcknowledgeIncidentJSONBody
+
+// PutNotificationChannelJSONRequestBody defines body for PutNotificationChannel for application/json ContentType.
+type PutNotificationChannelJSONRequestBody = ChannelConfig
 
 // CreateResourceJSONRequestBody defines body for CreateResource for application/json ContentType.
 type CreateResourceJSONRequestBody = CreateResource
@@ -840,6 +959,9 @@ type ServerInterface interface {
 	// UpdateProject Update a project (owner, admin)
 	// (PATCH /organizations/{org_id}/projects/{project_id})
 	UpdateProject(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID)
+	// SetAlertRule Enable or disable a discovered check rule
+	// (PUT /organizations/{org_id}/projects/{project_id}/alert-rules/{rule_id})
+	SetAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, ruleId openapi_types.UUID)
 	// ListChecks List scheduled checks in a project
 	// (GET /organizations/{org_id}/projects/{project_id}/checks)
 	ListChecks(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, params ListChecksParams)
@@ -855,6 +977,21 @@ type ServerInterface interface {
 	// UpdateCheck Replace a scheduled check definition
 	// (PUT /organizations/{org_id}/projects/{project_id}/checks/{check_id})
 	UpdateCheck(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, checkId CheckID)
+	// ListIncidents List up to 100 incidents in ID order
+	// (GET /organizations/{org_id}/projects/{project_id}/incidents)
+	ListIncidents(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, params ListIncidentsParams)
+	// AcknowledgeIncident Acknowledge the specified active incident revision
+	// (PUT /organizations/{org_id}/projects/{project_id}/incidents/{incident_id}/acknowledgment)
+	AcknowledgeIncident(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, incidentId openapi_types.UUID)
+	// GetIncidentTimeline Read up to 100 timeline entries in revision order
+	// (GET /organizations/{org_id}/projects/{project_id}/incidents/{incident_id}/timeline)
+	GetIncidentTimeline(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, incidentId openapi_types.UUID, params GetIncidentTimelineParams)
+	// ListNotificationChannels List project notification channels and routes
+	// (GET /organizations/{org_id}/projects/{project_id}/notification-channels)
+	ListNotificationChannels(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID)
+	// PutNotificationChannel Configure a channel and the incident states it receives
+	// (PUT /organizations/{org_id}/projects/{project_id}/notification-channels/{channel_id})
+	PutNotificationChannel(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, channelId openapi_types.UUID)
 	// ListResources List resources of a project
 	// (GET /organizations/{org_id}/projects/{project_id}/resources)
 	ListResources(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, params ListResourcesParams)
@@ -1705,6 +1842,50 @@ func (siw *ServerInterfaceWrapper) UpdateProject(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// SetAlertRule operation middleware
+func (siw *ServerInterfaceWrapper) SetAlertRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org_id" -------------
+	var orgId OrgID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org_id", r.PathValue("org_id"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rule_id" -------------
+	var ruleId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule_id", r.PathValue("rule_id"), &ruleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetAlertRule(w, r, orgId, projectId, ruleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListChecks operation middleware
 func (siw *ServerInterfaceWrapper) ListChecks(w http.ResponseWriter, r *http.Request) {
 
@@ -1951,6 +2132,240 @@ func (siw *ServerInterfaceWrapper) UpdateCheck(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCheck(w, r, orgId, projectId, checkId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIncidents operation middleware
+func (siw *ServerInterfaceWrapper) ListIncidents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org_id" -------------
+	var orgId OrgID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org_id", r.PathValue("org_id"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIncidentsParams
+
+	// ------------- Optional query parameter "after_incident_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after_incident_id", r.URL.Query(), &params.AfterIncidentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after_incident_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after_incident_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIncidents(w, r, orgId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcknowledgeIncident operation middleware
+func (siw *ServerInterfaceWrapper) AcknowledgeIncident(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org_id" -------------
+	var orgId OrgID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org_id", r.PathValue("org_id"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "incident_id" -------------
+	var incidentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "incident_id", r.PathValue("incident_id"), &incidentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "incident_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcknowledgeIncident(w, r, orgId, projectId, incidentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIncidentTimeline operation middleware
+func (siw *ServerInterfaceWrapper) GetIncidentTimeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org_id" -------------
+	var orgId OrgID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org_id", r.PathValue("org_id"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "incident_id" -------------
+	var incidentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "incident_id", r.PathValue("incident_id"), &incidentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "incident_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIncidentTimelineParams
+
+	// ------------- Optional query parameter "after_revision" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after_revision", r.URL.Query(), &params.AfterRevision, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after_revision"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after_revision", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIncidentTimeline(w, r, orgId, projectId, incidentId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNotificationChannels operation middleware
+func (siw *ServerInterfaceWrapper) ListNotificationChannels(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org_id" -------------
+	var orgId OrgID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org_id", r.PathValue("org_id"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotificationChannels(w, r, orgId, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutNotificationChannel operation middleware
+func (siw *ServerInterfaceWrapper) PutNotificationChannel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org_id" -------------
+	var orgId OrgID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org_id", r.PathValue("org_id"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "channel_id" -------------
+	var channelId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "channel_id", r.PathValue("channel_id"), &channelId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channel_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutNotificationChannel(w, r, orgId, projectId, channelId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2601,6 +3016,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organizations/{org_id}/api-keys/{api_key_id}", wrapper.GetApiKey)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/organizations/{org_id}/api-keys/{api_key_id}/revoke", wrapper.RevokeApiKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organizations/{org_id}/audit-events", wrapper.ListAuditEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organizations/{org_id}/projects/{project_id}/incidents", wrapper.ListIncidents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organizations/{org_id}/projects/{project_id}/incidents/{incident_id}/timeline", wrapper.GetIncidentTimeline)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organizations/{org_id}/projects/{project_id}/incidents/{incident_id}/acknowledgment", wrapper.AcknowledgeIncident)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organizations/{org_id}/projects/{project_id}/alert-rules/{rule_id}", wrapper.SetAlertRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/organizations/{org_id}/projects/{project_id}/notification-channels", wrapper.ListNotificationChannels)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/organizations/{org_id}/projects/{project_id}/notification-channels/{channel_id}", wrapper.PutNotificationChannel)
 
 	return m
 }
@@ -3793,6 +4214,58 @@ func (response UpdateProjectdefaultApplicationProblemPlusJSONResponse) VisitUpda
 	return err
 }
 
+type SetAlertRuleRequestObject struct {
+	OrgId     OrgID              `json:"org_id"`
+	ProjectId ProjectID          `json:"project_id"`
+	RuleId    openapi_types.UUID `json:"rule_id"`
+	Body      *SetAlertRuleJSONRequestBody
+}
+
+type SetAlertRuleResponseObject interface {
+	VisitSetAlertRuleResponse(w http.ResponseWriter) error
+}
+
+type SetAlertRule204ResponseHeaders struct {
+	RateLimitLimit     *int
+	RateLimitRemaining *int
+}
+
+type SetAlertRule204Response struct {
+	Headers SetAlertRule204ResponseHeaders
+}
+
+func (response SetAlertRule204Response) VisitSetAlertRuleResponse(w http.ResponseWriter) error {
+	if response.Headers.RateLimitLimit != nil {
+		w.Header().Set("RateLimit-Limit", fmt.Sprint(*response.Headers.RateLimitLimit))
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		w.Header().Set("RateLimit-Remaining", fmt.Sprint(*response.Headers.RateLimitRemaining))
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetAlertRuledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response SetAlertRuledefaultApplicationProblemPlusJSONResponse) VisitSetAlertRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListChecksRequestObject struct {
 	OrgId     OrgID     `json:"org_id"`
 	ProjectId ProjectID `json:"project_id"`
@@ -4068,6 +4541,287 @@ type UpdateCheckdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateCheckdefaultApplicationProblemPlusJSONResponse) VisitUpdateCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIncidentsRequestObject struct {
+	OrgId     OrgID     `json:"org_id"`
+	ProjectId ProjectID `json:"project_id"`
+	Params    ListIncidentsParams
+}
+
+type ListIncidentsResponseObject interface {
+	VisitListIncidentsResponse(w http.ResponseWriter) error
+}
+
+type ListIncidents200ResponseHeaders struct {
+	RateLimitLimit     *int
+	RateLimitRemaining *int
+}
+
+type ListIncidents200JSONResponse struct {
+	Body    IncidentList
+	Headers ListIncidents200ResponseHeaders
+}
+
+func (response ListIncidents200JSONResponse) VisitListIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RateLimitLimit != nil {
+		w.Header().Set("RateLimit-Limit", fmt.Sprint(*response.Headers.RateLimitLimit))
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		w.Header().Set("RateLimit-Remaining", fmt.Sprint(*response.Headers.RateLimitRemaining))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIncidentsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ListIncidentsdefaultApplicationProblemPlusJSONResponse) VisitListIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeIncidentRequestObject struct {
+	OrgId      OrgID              `json:"org_id"`
+	ProjectId  ProjectID          `json:"project_id"`
+	IncidentId openapi_types.UUID `json:"incident_id"`
+	Body       *AcknowledgeIncidentJSONRequestBody
+}
+
+type AcknowledgeIncidentResponseObject interface {
+	VisitAcknowledgeIncidentResponse(w http.ResponseWriter) error
+}
+
+type AcknowledgeIncident204ResponseHeaders struct {
+	RateLimitLimit     *int
+	RateLimitRemaining *int
+}
+
+type AcknowledgeIncident204Response struct {
+	Headers AcknowledgeIncident204ResponseHeaders
+}
+
+func (response AcknowledgeIncident204Response) VisitAcknowledgeIncidentResponse(w http.ResponseWriter) error {
+	if response.Headers.RateLimitLimit != nil {
+		w.Header().Set("RateLimit-Limit", fmt.Sprint(*response.Headers.RateLimitLimit))
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		w.Header().Set("RateLimit-Remaining", fmt.Sprint(*response.Headers.RateLimitRemaining))
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type AcknowledgeIncidentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response AcknowledgeIncidentdefaultApplicationProblemPlusJSONResponse) VisitAcknowledgeIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIncidentTimelineRequestObject struct {
+	OrgId      OrgID              `json:"org_id"`
+	ProjectId  ProjectID          `json:"project_id"`
+	IncidentId openapi_types.UUID `json:"incident_id"`
+	Params     GetIncidentTimelineParams
+}
+
+type GetIncidentTimelineResponseObject interface {
+	VisitGetIncidentTimelineResponse(w http.ResponseWriter) error
+}
+
+type GetIncidentTimeline200ResponseHeaders struct {
+	RateLimitLimit     *int
+	RateLimitRemaining *int
+}
+
+type GetIncidentTimeline200JSONResponse struct {
+	Body    IncidentList
+	Headers GetIncidentTimeline200ResponseHeaders
+}
+
+func (response GetIncidentTimeline200JSONResponse) VisitGetIncidentTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RateLimitLimit != nil {
+		w.Header().Set("RateLimit-Limit", fmt.Sprint(*response.Headers.RateLimitLimit))
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		w.Header().Set("RateLimit-Remaining", fmt.Sprint(*response.Headers.RateLimitRemaining))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIncidentTimelinedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetIncidentTimelinedefaultApplicationProblemPlusJSONResponse) VisitGetIncidentTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationChannelsRequestObject struct {
+	OrgId     OrgID     `json:"org_id"`
+	ProjectId ProjectID `json:"project_id"`
+}
+
+type ListNotificationChannelsResponseObject interface {
+	VisitListNotificationChannelsResponse(w http.ResponseWriter) error
+}
+
+type ListNotificationChannels200ResponseHeaders struct {
+	RateLimitLimit     *int
+	RateLimitRemaining *int
+}
+
+type ListNotificationChannels200JSONResponse struct {
+	Body    ChannelList
+	Headers ListNotificationChannels200ResponseHeaders
+}
+
+func (response ListNotificationChannels200JSONResponse) VisitListNotificationChannelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RateLimitLimit != nil {
+		w.Header().Set("RateLimit-Limit", fmt.Sprint(*response.Headers.RateLimitLimit))
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		w.Header().Set("RateLimit-Remaining", fmt.Sprint(*response.Headers.RateLimitRemaining))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationChannelsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ListNotificationChannelsdefaultApplicationProblemPlusJSONResponse) VisitListNotificationChannelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutNotificationChannelRequestObject struct {
+	OrgId     OrgID              `json:"org_id"`
+	ProjectId ProjectID          `json:"project_id"`
+	ChannelId openapi_types.UUID `json:"channel_id"`
+	Body      *PutNotificationChannelJSONRequestBody
+}
+
+type PutNotificationChannelResponseObject interface {
+	VisitPutNotificationChannelResponse(w http.ResponseWriter) error
+}
+
+type PutNotificationChannel204ResponseHeaders struct {
+	RateLimitLimit     *int
+	RateLimitRemaining *int
+}
+
+type PutNotificationChannel204Response struct {
+	Headers PutNotificationChannel204ResponseHeaders
+}
+
+func (response PutNotificationChannel204Response) VisitPutNotificationChannelResponse(w http.ResponseWriter) error {
+	if response.Headers.RateLimitLimit != nil {
+		w.Header().Set("RateLimit-Limit", fmt.Sprint(*response.Headers.RateLimitLimit))
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		w.Header().Set("RateLimit-Remaining", fmt.Sprint(*response.Headers.RateLimitRemaining))
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutNotificationChanneldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response PutNotificationChanneldefaultApplicationProblemPlusJSONResponse) VisitPutNotificationChannelResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4557,6 +5311,9 @@ type StrictServerInterface interface {
 	// UpdateProject Update a project (owner, admin)
 	// (PATCH /organizations/{org_id}/projects/{project_id})
 	UpdateProject(ctx context.Context, request UpdateProjectRequestObject) (UpdateProjectResponseObject, error)
+	// SetAlertRule Enable or disable a discovered check rule
+	// (PUT /organizations/{org_id}/projects/{project_id}/alert-rules/{rule_id})
+	SetAlertRule(ctx context.Context, request SetAlertRuleRequestObject) (SetAlertRuleResponseObject, error)
 	// ListChecks List scheduled checks in a project
 	// (GET /organizations/{org_id}/projects/{project_id}/checks)
 	ListChecks(ctx context.Context, request ListChecksRequestObject) (ListChecksResponseObject, error)
@@ -4572,6 +5329,21 @@ type StrictServerInterface interface {
 	// UpdateCheck Replace a scheduled check definition
 	// (PUT /organizations/{org_id}/projects/{project_id}/checks/{check_id})
 	UpdateCheck(ctx context.Context, request UpdateCheckRequestObject) (UpdateCheckResponseObject, error)
+	// ListIncidents List up to 100 incidents in ID order
+	// (GET /organizations/{org_id}/projects/{project_id}/incidents)
+	ListIncidents(ctx context.Context, request ListIncidentsRequestObject) (ListIncidentsResponseObject, error)
+	// AcknowledgeIncident Acknowledge the specified active incident revision
+	// (PUT /organizations/{org_id}/projects/{project_id}/incidents/{incident_id}/acknowledgment)
+	AcknowledgeIncident(ctx context.Context, request AcknowledgeIncidentRequestObject) (AcknowledgeIncidentResponseObject, error)
+	// GetIncidentTimeline Read up to 100 timeline entries in revision order
+	// (GET /organizations/{org_id}/projects/{project_id}/incidents/{incident_id}/timeline)
+	GetIncidentTimeline(ctx context.Context, request GetIncidentTimelineRequestObject) (GetIncidentTimelineResponseObject, error)
+	// ListNotificationChannels List project notification channels and routes
+	// (GET /organizations/{org_id}/projects/{project_id}/notification-channels)
+	ListNotificationChannels(ctx context.Context, request ListNotificationChannelsRequestObject) (ListNotificationChannelsResponseObject, error)
+	// PutNotificationChannel Configure a channel and the incident states it receives
+	// (PUT /organizations/{org_id}/projects/{project_id}/notification-channels/{channel_id})
+	PutNotificationChannel(ctx context.Context, request PutNotificationChannelRequestObject) (PutNotificationChannelResponseObject, error)
 	// ListResources List resources of a project
 	// (GET /organizations/{org_id}/projects/{project_id}/resources)
 	ListResources(ctx context.Context, request ListResourcesRequestObject) (ListResourcesResponseObject, error)
@@ -5241,6 +6013,41 @@ func (sh *strictHandler) UpdateProject(w http.ResponseWriter, r *http.Request, o
 	}
 }
 
+// SetAlertRule operation middleware
+func (sh *strictHandler) SetAlertRule(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, ruleId openapi_types.UUID) {
+	var request SetAlertRuleRequestObject
+
+	request.OrgId = orgId
+	request.ProjectId = projectId
+	request.RuleId = ruleId
+
+	var body SetAlertRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetAlertRule(ctx, request.(SetAlertRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetAlertRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetAlertRuleResponseObject); ok {
+		if err := validResponse.VisitSetAlertRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListChecks operation middleware
 func (sh *strictHandler) ListChecks(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, params ListChecksParams) {
 	var request ListChecksRequestObject
@@ -5388,6 +6195,160 @@ func (sh *strictHandler) UpdateCheck(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateCheckResponseObject); ok {
 		if err := validResponse.VisitUpdateCheckResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIncidents operation middleware
+func (sh *strictHandler) ListIncidents(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, params ListIncidentsParams) {
+	var request ListIncidentsRequestObject
+
+	request.OrgId = orgId
+	request.ProjectId = projectId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListIncidents(ctx, request.(ListIncidentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIncidents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIncidentsResponseObject); ok {
+		if err := validResponse.VisitListIncidentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcknowledgeIncident operation middleware
+func (sh *strictHandler) AcknowledgeIncident(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, incidentId openapi_types.UUID) {
+	var request AcknowledgeIncidentRequestObject
+
+	request.OrgId = orgId
+	request.ProjectId = projectId
+	request.IncidentId = incidentId
+
+	var body AcknowledgeIncidentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AcknowledgeIncident(ctx, request.(AcknowledgeIncidentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcknowledgeIncident")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcknowledgeIncidentResponseObject); ok {
+		if err := validResponse.VisitAcknowledgeIncidentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIncidentTimeline operation middleware
+func (sh *strictHandler) GetIncidentTimeline(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, incidentId openapi_types.UUID, params GetIncidentTimelineParams) {
+	var request GetIncidentTimelineRequestObject
+
+	request.OrgId = orgId
+	request.ProjectId = projectId
+	request.IncidentId = incidentId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetIncidentTimeline(ctx, request.(GetIncidentTimelineRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIncidentTimeline")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIncidentTimelineResponseObject); ok {
+		if err := validResponse.VisitGetIncidentTimelineResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListNotificationChannels operation middleware
+func (sh *strictHandler) ListNotificationChannels(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID) {
+	var request ListNotificationChannelsRequestObject
+
+	request.OrgId = orgId
+	request.ProjectId = projectId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListNotificationChannels(ctx, request.(ListNotificationChannelsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNotificationChannels")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNotificationChannelsResponseObject); ok {
+		if err := validResponse.VisitListNotificationChannelsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutNotificationChannel operation middleware
+func (sh *strictHandler) PutNotificationChannel(w http.ResponseWriter, r *http.Request, orgId OrgID, projectId ProjectID, channelId openapi_types.UUID) {
+	var request PutNotificationChannelRequestObject
+
+	request.OrgId = orgId
+	request.ProjectId = projectId
+	request.ChannelId = channelId
+
+	var body PutNotificationChannelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutNotificationChannel(ctx, request.(PutNotificationChannelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutNotificationChannel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutNotificationChannelResponseObject); ok {
+		if err := validResponse.VisitPutNotificationChannelResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5613,100 +6574,111 @@ func (sh *strictHandler) ListMetricSamples(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"y0Adtx+BSyzdnFr3/z8A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

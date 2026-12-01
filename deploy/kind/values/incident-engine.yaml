@@ -1,0 +1,33 @@
+environment: test
+replicaCount: 1
+resources:
+  requests: {cpu: 50m}
+tests: {enabled: true}
+envFrom:
+  - configMapRef: {name: infrapilot-otlp}
+extraEnv:
+  - {name: KAFKA_BROKERS, value: kafka.infrapilot-deps.svc:9092}
+  - {name: ADMIN_PPROF, value: "true"}
+networkPolicy:
+  egress:
+    rules:
+      - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: control-plane}}}]
+        ports: [{port: 9090, protocol: TCP}]
+      - to:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+            podSelector: {matchLabels: {app: postgres}}
+        ports: [{port: 5432, protocol: TCP}]
+      - to:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+            podSelector: {matchLabels: {app: kafka}}
+        ports: [{port: 9092, protocol: TCP}]
+      - to:
+          - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+            podSelector: {matchLabels: {app: rabbitmq}}
+        ports: [{port: 5672, protocol: TCP}]
+migration:
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
+          podSelector: {matchLabels: {app: postgres}}
+      ports: [{port: 5432, protocol: TCP}]

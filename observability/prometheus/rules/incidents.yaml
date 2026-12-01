@@ -1,0 +1,17 @@
+groups:
+  - name: infrapilot-incidents
+    rules:
+      - alert: IncidentOutboxStalled
+        expr: max(incident_outbox_oldest_seconds{job="incident-engine"}) > 30
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: Incident events or notification tasks are waiting for broker confirmation
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/incident-engine.md#outbox-backlog
+      - alert: NotificationDeadLetters
+        expr: max(notification_dead_letters{job="notification-service"}) > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Notification tasks require operator review
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/notification-service.md#dead-letter-queue

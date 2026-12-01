@@ -27,6 +27,54 @@ func (e AuditEventActorKind) Valid() bool {
 	}
 }
 
+// Defines values for ChannelConfigKind.
+const (
+	Email    ChannelConfigKind = "email"
+	Slack    ChannelConfigKind = "slack"
+	Telegram ChannelConfigKind = "telegram"
+	Webhook  ChannelConfigKind = "webhook"
+)
+
+// Valid indicates whether the value is a known member of the ChannelConfigKind enum.
+func (e ChannelConfigKind) Valid() bool {
+	switch e {
+	case Email:
+		return true
+	case Slack:
+		return true
+	case Telegram:
+		return true
+	case Webhook:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChannelConfigStates.
+const (
+	Acknowledged ChannelConfigStates = "acknowledged"
+	Reopened     ChannelConfigStates = "reopened"
+	Resolved     ChannelConfigStates = "resolved"
+	Triggered    ChannelConfigStates = "triggered"
+)
+
+// Valid indicates whether the value is a known member of the ChannelConfigStates enum.
+func (e ChannelConfigStates) Valid() bool {
+	switch e {
+	case Acknowledged:
+		return true
+	case Reopened:
+		return true
+	case Resolved:
+		return true
+	case Triggered:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckKind.
 const (
 	Dns  CheckKind = "dns"
@@ -213,6 +261,11 @@ type AddMember struct {
 	Role  Role                `json:"role"`
 }
 
+// AlertRuleSetting defines model for AlertRuleSetting.
+type AlertRuleSetting struct {
+	Enabled bool `json:"enabled"`
+}
+
 // ApiKey defines model for ApiKey.
 type ApiKey struct {
 	CreateTime     time.Time          `json:"create_time"`
@@ -262,6 +315,25 @@ type AuditEventList struct {
 
 	// Page Cursor pagination metadata returned by every list endpoint.
 	Page PageInfo `json:"page"`
+}
+
+// ChannelConfig defines model for ChannelConfig.
+type ChannelConfig struct {
+	Destination string                `json:"destination"`
+	Enabled     bool                  `json:"enabled"`
+	Kind        ChannelConfigKind     `json:"kind"`
+	States      []ChannelConfigStates `json:"states"`
+}
+
+// ChannelConfigKind defines model for ChannelConfig.Kind.
+type ChannelConfigKind string
+
+// ChannelConfigStates defines model for ChannelConfig.States.
+type ChannelConfigStates string
+
+// ChannelList defines model for ChannelList.
+type ChannelList struct {
+	Items []NotificationChannel `json:"items"`
 }
 
 // Check defines model for Check.
@@ -379,6 +451,23 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// IncidentEntry defines model for IncidentEntry.
+type IncidentEntry struct {
+	ChangedAt  time.Time          `json:"changed_at"`
+	CheckId    openapi_types.UUID `json:"check_id"`
+	IncidentId openapi_types.UUID `json:"incident_id"`
+	ProjectId  openapi_types.UUID `json:"project_id"`
+	ResourceId openapi_types.UUID `json:"resource_id"`
+	Revision   int64              `json:"revision"`
+	RuleId     openapi_types.UUID `json:"rule_id"`
+	State      string             `json:"state"`
+}
+
+// IncidentList defines model for IncidentList.
+type IncidentList struct {
+	Items []IncidentEntry `json:"items"`
+}
+
 // Labels Keys match ^[a-z][a-z0-9_.-]{0,62}$.
 type Labels map[string]string
 
@@ -422,6 +511,12 @@ type MetricSampleList struct {
 
 // Name defines model for Name.
 type Name = string
+
+// NotificationChannel defines model for NotificationChannel.
+type NotificationChannel struct {
+	Config ChannelConfig      `json:"config"`
+	Id     openapi_types.UUID `json:"id"`
+}
 
 // Organization defines model for Organization.
 type Organization struct {
@@ -678,6 +773,21 @@ type CreateCheckParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// ListIncidentsParams defines parameters for ListIncidents.
+type ListIncidentsParams struct {
+	AfterIncidentId *openapi_types.UUID `form:"after_incident_id,omitempty" json:"after_incident_id,omitempty"`
+}
+
+// AcknowledgeIncidentJSONBody defines parameters for AcknowledgeIncident.
+type AcknowledgeIncidentJSONBody struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+}
+
+// GetIncidentTimelineParams defines parameters for GetIncidentTimeline.
+type GetIncidentTimelineParams struct {
+	AfterRevision *int64 `form:"after_revision,omitempty" json:"after_revision,omitempty"`
+}
+
 // ListResourcesParams defines parameters for ListResources.
 type ListResourcesParams struct {
 	// Limit Maximum number of items to return.
@@ -748,11 +858,20 @@ type CreateProjectJSONRequestBody = CreateProject
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = UpdateProject
 
+// SetAlertRuleJSONRequestBody defines body for SetAlertRule for application/json ContentType.
+type SetAlertRuleJSONRequestBody = AlertRuleSetting
+
 // CreateCheckJSONRequestBody defines body for CreateCheck for application/json ContentType.
 type CreateCheckJSONRequestBody = CheckSpec
 
 // UpdateCheckJSONRequestBody defines body for UpdateCheck for application/json ContentType.
 type UpdateCheckJSONRequestBody = CheckSpec
+
+// AcknowledgeIncidentJSONRequestBody defines body for AcknowledgeIncident for application/json ContentType.
+type AcknowledgeIncidentJSONRequestBody AcknowledgeIncidentJSONBody
+
+// PutNotificationChannelJSONRequestBody defines body for PutNotificationChannel for application/json ContentType.
+type PutNotificationChannelJSONRequestBody = ChannelConfig
 
 // CreateResourceJSONRequestBody defines body for CreateResource for application/json ContentType.
 type CreateResourceJSONRequestBody = CreateResource

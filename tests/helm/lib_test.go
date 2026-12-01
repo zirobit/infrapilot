@@ -254,7 +254,12 @@ func TestLibChart_MigrationHookAndTests(t *testing.T) {
 		ann, _ := o.Metadata["annotations"].(map[string]any)
 		if ann["helm.sh/hook"] == "test" {
 			tests++
-			require.Equal(t, "Never", o.Spec["restartPolicy"])
+			if o.Metadata["name"] == "conformance-test-grpc" {
+				require.Equal(t, "OnFailure", o.Spec["restartPolicy"])
+				require.EqualValues(t, 90, o.Spec["activeDeadlineSeconds"])
+			} else {
+				require.Equal(t, "Never", o.Spec["restartPolicy"])
+			}
 		}
 	}
 	require.Equal(t, 2, tests, "http and grpc test pods")

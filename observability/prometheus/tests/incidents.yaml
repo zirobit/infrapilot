@@ -1,0 +1,27 @@
+rule_files: [../rules/incidents.yaml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'incident_outbox_oldest_seconds{job="incident-engine"}'
+        values: '0 35 95 155 0'
+      - series: 'notification_dead_letters{job="notification-service"}'
+        values: '0 1 1 1 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: IncidentOutboxStalled
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Incident events or notification tasks are waiting for broker confirmation
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/incident-engine.md#outbox-backlog
+      - eval_time: 3m
+        alertname: NotificationDeadLetters
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Notification tasks require operator review
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/notification-service.md#dead-letter-queue
+      - eval_time: 4m
+        alertname: NotificationDeadLetters
+        exp_alerts: []

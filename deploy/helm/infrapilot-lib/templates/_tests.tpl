@@ -55,7 +55,9 @@ metadata:
     helm.sh/hook: test
     helm.sh/hook-delete-policy: before-hook-creation
 spec:
-  restartPolicy: Never
+  # A terminating endpoint can still receive a connection while kube-proxy updates.
+  activeDeadlineSeconds: 90
+  restartPolicy: OnFailure
   automountServiceAccountToken: false
   securityContext:
     {{- toYaml $v.podSecurityContext | nindent 4 }}

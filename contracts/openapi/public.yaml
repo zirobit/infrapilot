@@ -619,6 +619,116 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/AuditEventList"}
         default: {$ref: "#/components/responses/Problem"}
+  /organizations/{org_id}/projects/{project_id}/incidents:
+    parameters:
+      - $ref: "#/components/parameters/OrgID"
+      - $ref: "#/components/parameters/ProjectID"
+    get:
+      operationId: listIncidents
+      summary: List up to 100 incidents in ID order
+      parameters:
+        - {name: after_incident_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Results
+          headers: *ratelimit
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IncidentList"}
+        default: {$ref: "#/components/responses/Problem"}
+  /organizations/{org_id}/projects/{project_id}/incidents/{incident_id}/timeline:
+    parameters:
+      - $ref: "#/components/parameters/OrgID"
+      - $ref: "#/components/parameters/ProjectID"
+      - {name: incident_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getIncidentTimeline
+      summary: Read up to 100 timeline entries in revision order
+      parameters:
+        - {name: after_revision, in: query, schema: {type: integer, format: int64, minimum: 0}}
+      responses:
+        "200":
+          description: Results
+          headers: *ratelimit
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IncidentList"}
+        default: {$ref: "#/components/responses/Problem"}
+  /organizations/{org_id}/projects/{project_id}/incidents/{incident_id}/acknowledgment:
+    parameters:
+      - $ref: "#/components/parameters/OrgID"
+      - $ref: "#/components/parameters/ProjectID"
+      - {name: incident_id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: acknowledgeIncident
+      summary: Acknowledge the specified active incident revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_revision]
+              properties:
+                expected_revision: {type: integer, format: int64, minimum: 1}
+      responses:
+        "204":
+          description: Change recorded
+          headers: *ratelimit
+        default: {$ref: "#/components/responses/Problem"}
+  /organizations/{org_id}/projects/{project_id}/alert-rules/{rule_id}:
+    parameters:
+      - $ref: "#/components/parameters/OrgID"
+      - $ref: "#/components/parameters/ProjectID"
+      - {name: rule_id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: setAlertRule
+      summary: Enable or disable a discovered check rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AlertRuleSetting"}
+      responses:
+        "204":
+          description: Change recorded
+          headers: *ratelimit
+        default: {$ref: "#/components/responses/Problem"}
+  /organizations/{org_id}/projects/{project_id}/notification-channels:
+    parameters:
+      - $ref: "#/components/parameters/OrgID"
+      - $ref: "#/components/parameters/ProjectID"
+    get:
+      operationId: listNotificationChannels
+      summary: List project notification channels and routes
+      responses:
+        "200":
+          description: Results
+          headers: *ratelimit
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ChannelList"}
+        default: {$ref: "#/components/responses/Problem"}
+  /organizations/{org_id}/projects/{project_id}/notification-channels/{channel_id}:
+    parameters:
+      - $ref: "#/components/parameters/OrgID"
+      - $ref: "#/components/parameters/ProjectID"
+      - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: putNotificationChannel
+      summary: Configure a channel and the incident states it receives
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ChannelConfig"}
+      responses:
+        "204":
+          description: Change recorded
+          headers: *ratelimit
+        default: {$ref: "#/components/responses/Problem"}
+
 components:
   securitySchemes:
     OIDC:
@@ -717,6 +827,49 @@ components:
       schema:
         type: integer
   schemas:
+    IncidentEntry:
+      type: object
+      required: [incident_id, project_id, resource_id, check_id, rule_id, state, revision, changed_at]
+      properties:
+        incident_id: {type: string, format: uuid}
+        project_id: {type: string, format: uuid}
+        resource_id: {type: string, format: uuid}
+        check_id: {type: string, format: uuid}
+        rule_id: {type: string, format: uuid}
+        state: {type: string}
+        revision: {type: integer, format: int64, minimum: 1}
+        changed_at: {type: string, format: date-time}
+    IncidentList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/IncidentEntry"}}
+    AlertRuleSetting:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+    ChannelConfig:
+      type: object
+      additionalProperties: false
+      required: [kind, destination, enabled, states]
+      properties:
+        kind: {type: string, enum: [email, slack, telegram, webhook]}
+        destination: {type: string, maxLength: 2048}
+        enabled: {type: boolean}
+        states: {type: array, maxItems: 4, uniqueItems: true, items: {type: string, enum: [triggered, acknowledged, resolved, reopened]}}
+    NotificationChannel:
+      type: object
+      required: [id, config]
+      properties:
+        id: {type: string, format: uuid}
+        config: {$ref: "#/components/schemas/ChannelConfig"}
+    ChannelList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/NotificationChannel"}}
     CheckKind:
       type: string
       enum: [http, tcp, tls, dns, icmp]

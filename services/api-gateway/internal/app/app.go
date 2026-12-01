@@ -9,6 +9,9 @@ import (
 	"os"
 	"time"
 
+	incv1 "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/incidents/v1"
+	notifyv1 "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/notifications/v1"
+
 	"github.com/redis/go-redis/extra/redisotel/v9"
 	"github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -94,6 +97,8 @@ func Serve(ctx context.Context, cfg *Config, logCfg log.Config, logger *slog.Log
 	cleanup = append(cleanup, func(context.Context) error { return cpConn.Close() })
 	var checkClient checksv1.CheckServiceClient
 	var streamClient streamv1.StreamReadServiceClient
+	var incv1Client incv1.IncidentServiceClient
+	var notifyv1Client notifyv1.NotificationServiceClient
 	var downstreamClosers []func(context.Context) error
 	if cfg.CheckRunner.Target != "" {
 		conn, connectErr := grpcclient.New(cfg.CheckRunner, c.Environment, grpcclient.WithLogger(logger), grpcclient.WithUpstream("check-runner"),
@@ -115,6 +120,32 @@ func Serve(ctx context.Context, cfg *Config, logCfg log.Config, logger *slog.Log
 			return connectErr
 		}
 		streamClient = streamv1.NewStreamReadServiceClient(conn)
+		closeConn := func(context.Context) error { return conn.Close() }
+		cleanup = append(cleanup, closeConn)
+		downstreamClosers = append(downstreamClosers, closeConn)
+	}
+
+	if cfg.IncidentEngine.Target != "" {
+		conn, connectErr := grpcclient.New(cfg.IncidentEngine, c.Environment, grpcclient.WithLogger(logger), grpcclient.WithUpstream("incident-engine"),
+			grpcclient.WithTracerProvider(tel.TracerProvider()), grpcclient.WithMeterProvider(tel.MeterProvider()),
+			grpcclient.WithIdempotent(incv1.IncidentService_ListIncidents_FullMethodName, incv1.IncidentService_GetTimeline_FullMethodName))
+		if connectErr != nil {
+			return connectErr
+		}
+		incv1Client = incv1.NewIncidentServiceClient(conn)
+		closeConn := func(context.Context) error { return conn.Close() }
+		cleanup = append(cleanup, closeConn)
+		downstreamClosers = append(downstreamClosers, closeConn)
+	}
+
+	if cfg.Notifications.Target != "" {
+		conn, connectErr := grpcclient.New(cfg.Notifications, c.Environment, grpcclient.WithLogger(logger), grpcclient.WithUpstream("notification-service"),
+			grpcclient.WithTracerProvider(tel.TracerProvider()), grpcclient.WithMeterProvider(tel.MeterProvider()),
+			grpcclient.WithIdempotent(notifyv1.NotificationService_ListChannels_FullMethodName))
+		if connectErr != nil {
+			return connectErr
+		}
+		notifyv1Client = notifyv1.NewNotificationServiceClient(conn)
 		closeConn := func(context.Context) error { return conn.Close() }
 		cleanup = append(cleanup, closeConn)
 		downstreamClosers = append(downstreamClosers, closeConn)
@@ -176,7 +207,7 @@ func Serve(ctx context.Context, cfg *Config, logCfg log.Config, logger *slog.Log
 			Organizations: cpv1.NewOrganizationServiceClient(cpConn), Projects: cpv1.NewProjectServiceClient(cpConn),
 			Members: cpv1.NewMemberServiceClient(cpConn), Resources: cpv1.NewResourceServiceClient(cpConn),
 			APIKeys: cpv1.NewApiKeyServiceClient(cpConn), Audit: cpv1.NewAuditServiceClient(cpConn),
-			Checks: checkClient, Stream: streamClient,
+			Incidents: incv1Client, Notifications: notifyv1Client, Checks: checkClient, Stream: streamClient,
 		},
 	})
 	if err != nil {

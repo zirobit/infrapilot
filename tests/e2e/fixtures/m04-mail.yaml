@@ -1,0 +1,44 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: m04-mail}
+spec:
+  secretName: m04-mail-tls
+  dnsNames: [m04-mail.infrapilot-deps.svc]
+  issuerRef: {name: infrapilot-internal-ca, kind: ClusterIssuer}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: m04-mail}
+spec:
+  selector: {app: m04-mail}
+  ports:
+    - {name: smtp, port: 1465}
+    - {name: api, port: 8025}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: m04-mail}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: m04-mail}}
+  template:
+    metadata: {labels: {app: m04-mail}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: mailpit
+          image: axllent/mailpit:v1.27@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+          env:
+            - {name: MP_SMTP_BIND_ADDR, value: "0.0.0.0:1465"}
+            - {name: MP_SMTP_TLS_CERT, value: /etc/mail/tls.crt}
+            - {name: MP_SMTP_TLS_KEY, value: /etc/mail/tls.key}
+            - {name: MP_SMTP_REQUIRE_TLS, value: "true"}
+            - {name: MP_MAX_MESSAGES, value: "500"}
+          readinessProbe: {tcpSocket: {port: 8025}, periodSeconds: 2}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 96Mi}}
+          volumeMounts: [{name: tls, mountPath: /etc/mail, readOnly: true}]
+      volumes:
+        - name: tls
+          secret: {secretName: m04-mail-tls, defaultMode: 0440}

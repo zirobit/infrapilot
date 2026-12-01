@@ -158,7 +158,7 @@ e2e: ## Verify the deployed conformance service reports traces/metrics to the ob
 CERT_MANAGER_VERSION ?= v1.19.1
 SERVICES_NAMESPACE ?= infrapilot
 DEPS_NAMESPACE ?= infrapilot-deps
-SERVICES ?= control-plane stream-processor check-runner query-service telemetry-ingestion api-gateway
+SERVICES ?= control-plane stream-processor check-runner query-service telemetry-ingestion incident-engine notification-service api-gateway
 SERVICE_TAG ?= $(GIT_REV)
 
 kind-platform: ## Install cert-manager and the internal CA issuer into kind (idempotent)
@@ -193,6 +193,7 @@ deploy-services-only: ## Load already built infrapilot/<service>:SERVICE_TAG ima
 	    -f $(ROOT)/deploy/kind/values/$$s.yaml --set image.tag=$(SERVICE_TAG) \
 	    --set 'networkPolicy.egress.extraRules[0].to[0].ipBlock.cidr=$(OTLP_EGRESS_CIDR)' --set 'networkPolicy.egress.extraRules[0].ports[0].port=4317' \
 	    --wait --timeout 300s && \
+	  kubectl --context $(KUBE_CONTEXT) -n $(SERVICES_NAMESPACE) rollout status deployment/$$s --timeout=300s && \
 	  helm --kube-context $(KUBE_CONTEXT) test $$s --namespace $(SERVICES_NAMESPACE) --logs || exit 1; \
 	done
 
@@ -225,3 +226,10 @@ undeploy-services: ## Remove the services and their dependencies from kind
 
 clean: ## Remove build artefacts
 	@rm -rf $(ROOT)/bin $(ROOT)/coverage.*
+
+.PHONY: e2e-m04
+e2e-m04: ## Verify incident detection, recovery, confirmed mail delivery and latency on kind
+	@kubectl --context $(KUBE_CONTEXT) -n $(DEPS_NAMESPACE) apply -f $(ROOT)/tests/e2e/fixtures/m04-mail.yaml
+	@kubectl --context $(KUBE_CONTEXT) -n $(DEPS_NAMESPACE) rollout status deployment/m04-mail --timeout=120s
+	@cd $(ROOT)/tests && KUBE_CONTEXT=$(KUBE_CONTEXT) SERVICES_NAMESPACE=$(SERVICES_NAMESPACE) DEPS_NAMESPACE=$(DEPS_NAMESPACE) \
+	    $(GO) test -v -count=1 -timeout 8m -tags e2e -run '^TestE2E_M04$$' ./e2e/...

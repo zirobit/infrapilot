@@ -7,6 +7,7 @@ resources:
   limits: {memory: 512Mi}
 tls: {enabled: true}
 env:
+  - {name: DB_MAX_CONNS, value: "9"}
   - name: DATABASE_URL
     valueFrom: {secretKeyRef: {name: check-runner-db, key: app-url}}
   - name: BATCH_DATABASE_URL

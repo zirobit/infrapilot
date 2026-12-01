@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
-# Run `buf breaking` against the last published state (origin/main), falling back to HEAD.
-# Skips silently when the baseline has no protobuf module yet (first milestone).
+# Compare against the last published contracts without cloning the local Git directory.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 against="${BUF_AGAINST:-}"
 if [[ -z "$against" ]]; then
-  if git rev-parse -q --verify origin/main >/dev/null 2>&1; then against=".git#ref=origin/main,subdir=contracts";
-  else against=".git#ref=HEAD,subdir=contracts"; fi
+  ref=HEAD
+  if git rev-parse --verify -q origin/main >/dev/null; then ref=origin/main; fi
+elif [[ "$against" == .git#ref=*,subdir=contracts ]]; then
+  ref="${against#.git#ref=}"
+  ref="${ref%,subdir=contracts}"
+else
+  cd contracts
+  exec go tool buf breaking --against "$against"
 fi
-ref="${against#.git#ref=}"; ref="${ref%%,*}"
-if ! git ls-tree -r --name-only "$ref" -- contracts/buf.yaml 2>/dev/null | grep -q .; then
-  echo "buf breaking: no contracts/buf.yaml at $ref, nothing to compare"; exit 0
+commit=$(git rev-parse --verify "${ref}^{commit}")
+if ! git cat-file -e "${commit}:contracts/buf.yaml" 2>/dev/null; then
+  echo "buf breaking: no contracts/buf.yaml at $ref"
+  exit 0
 fi
-cd contracts && go tool buf breaking --against "../$against"
+baseline=$(mktemp -d)
+trap 'rm -rf "$baseline"' EXIT
+git archive "$commit" contracts | tar -xf - -C "$baseline"
+cd contracts
+go tool buf breaking --against "$baseline/contracts"

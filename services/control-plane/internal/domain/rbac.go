@@ -24,34 +24,39 @@ type Permission string
 
 // Permissions.
 const (
-	PermOrgRead       Permission = "org.read"
-	PermOrgUpdate     Permission = "org.update"
-	PermOrgDelete     Permission = "org.delete"
-	PermMemberRead    Permission = "member.read"
-	PermMemberManage  Permission = "member.manage"
-	PermProjectRead   Permission = "project.read"
-	PermProjectWrite  Permission = "project.write"
-	PermResourceRead  Permission = "resource.read"
-	PermResourceWrite Permission = "resource.write"
-	PermAPIKeyRead    Permission = "apikey.read"
-	PermAPIKeyManage  Permission = "apikey.manage"
-	PermAuditRead     Permission = "audit.read"
+	PermOrgRead             Permission = "org.read"
+	PermOrgUpdate           Permission = "org.update"
+	PermOrgDelete           Permission = "org.delete"
+	PermMemberRead          Permission = "member.read"
+	PermMemberManage        Permission = "member.manage"
+	PermProjectRead         Permission = "project.read"
+	PermProjectWrite        Permission = "project.write"
+	PermResourceRead        Permission = "resource.read"
+	PermResourceWrite       Permission = "resource.write"
+	PermAPIKeyRead          Permission = "apikey.read"
+	PermAPIKeyManage        Permission = "apikey.manage"
+	PermAuditRead           Permission = "audit.read"
+	PermIncidentRead        Permission = "incident.read"
+	PermIncidentAcknowledge Permission = "incident.acknowledge"
+	PermAlertRuleWrite      Permission = "alert_rule.write"
+	PermNotificationManage  Permission = "notification.manage"
 )
 
 // Permissions lists every permission.
 var Permissions = []Permission{
 	PermOrgRead, PermOrgUpdate, PermOrgDelete, PermMemberRead, PermMemberManage, PermProjectRead, PermProjectWrite,
 	PermResourceRead, PermResourceWrite, PermAPIKeyRead, PermAPIKeyManage, PermAuditRead,
+	PermIncidentRead, PermIncidentAcknowledge, PermAlertRuleWrite, PermNotificationManage,
 }
 
 // rolePermissions is the matrix of ADR-0022. Each role lists exactly what it may do.
 var rolePermissions = map[Role][]Permission{
-	RoleViewer:   {PermOrgRead, PermMemberRead, PermProjectRead, PermResourceRead},
-	RoleOperator: {PermOrgRead, PermMemberRead, PermProjectRead, PermResourceRead, PermResourceWrite},
+	RoleViewer:   {PermOrgRead, PermMemberRead, PermProjectRead, PermResourceRead, PermIncidentRead},
+	RoleOperator: {PermOrgRead, PermMemberRead, PermProjectRead, PermResourceRead, PermResourceWrite, PermIncidentRead, PermIncidentAcknowledge, PermAlertRuleWrite},
 	RoleAdmin: {PermOrgRead, PermMemberRead, PermProjectRead, PermResourceRead, PermResourceWrite, PermProjectWrite,
-		PermMemberManage, PermAPIKeyRead, PermAPIKeyManage, PermAuditRead, PermOrgUpdate},
+		PermMemberManage, PermAPIKeyRead, PermAPIKeyManage, PermAuditRead, PermIncidentRead, PermIncidentAcknowledge, PermAlertRuleWrite, PermNotificationManage, PermOrgUpdate},
 	RoleOwner: {PermOrgRead, PermMemberRead, PermProjectRead, PermResourceRead, PermResourceWrite, PermProjectWrite,
-		PermMemberManage, PermAPIKeyRead, PermAPIKeyManage, PermAuditRead, PermOrgUpdate, PermOrgDelete},
+		PermMemberManage, PermAPIKeyRead, PermAPIKeyManage, PermAuditRead, PermIncidentRead, PermIncidentAcknowledge, PermAlertRuleWrite, PermNotificationManage, PermOrgUpdate, PermOrgDelete},
 }
 
 // RoleAllows reports whether role grants perm.
@@ -75,14 +80,14 @@ func (s Scope) Valid() bool { return s == ScopeRead || s == ScopeWrite || s == S
 // scopePermissions: what each scope grants inside the key's own project. Keys never manage members, keys,
 // projects or the organization.
 var scopePermissions = map[Scope][]Permission{
-	ScopeRead:   {PermOrgRead, PermProjectRead, PermResourceRead},
-	ScopeWrite:  {PermOrgRead, PermProjectRead, PermResourceRead, PermResourceWrite},
+	ScopeRead:   {PermOrgRead, PermProjectRead, PermResourceRead, PermIncidentRead},
+	ScopeWrite:  {PermOrgRead, PermProjectRead, PermResourceRead, PermResourceWrite, PermIncidentRead, PermIncidentAcknowledge, PermAlertRuleWrite},
 	ScopeIngest: nil,
 }
 
 // ProjectScoped reports whether perm concerns objects inside a project, so an API key must be bound to it.
 func ProjectScoped(perm Permission) bool {
-	return perm == PermProjectRead || perm == PermResourceRead || perm == PermResourceWrite
+	return perm == PermProjectRead || perm == PermResourceRead || perm == PermResourceWrite || perm == PermIncidentRead || perm == PermIncidentAcknowledge || perm == PermAlertRuleWrite || perm == PermNotificationManage
 }
 
 // KeyAllows reports whether a key with scopes, bound to keyProject, may use perm on project (uuid strings;

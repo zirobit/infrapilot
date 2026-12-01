@@ -6,8 +6,10 @@ use (
 	./gen
 	./pkg
 	./services/api-gateway
-	./services/control-plane
 	./services/check-runner
+	./services/control-plane
+	./services/incident-engine
+	./services/notification-service
 	./services/query-service
 	./services/stream-processor
 	./services/telemetry-ingestion

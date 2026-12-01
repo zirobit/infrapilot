@@ -63,7 +63,7 @@ func start(t *testing.T, opts ...pgtest.Option) *harness {
 		Addr: "127.0.0.1:0", MaxRecvMsgBytes: 1 << 20, ConnectionTimeout: 5 * time.Second, KeepaliveTime: 30 * time.Second,
 		KeepaliveTimeout: 10 * time.Second, MaxConcurrentStreams: 64,
 		TLSCertFile: srvCert.Cert, TLSKeyFile: srvCert.Key, TLSClientCAFile: ca.File,
-	}, grpcserver.WithPeerPolicy(grpcserver.PeerPolicy{Rules: cpgrpc.PeerRules([]string{gatewayID}, []string{ingestionID})}),
+	}, grpcserver.WithPeerPolicy(grpcserver.PeerPolicy{Rules: cpgrpc.PeerRules([]string{gatewayID}, []string{ingestionID}, nil, nil)}),
 		grpcserver.WithUnaryInterceptors(cpgrpc.PrincipalInterceptor(svc, []string{gatewayID}, logger)))
 	require.NoError(t, err)
 	cpgrpc.NewServer(svc, logger).Register(srv.Registrar())

@@ -46,6 +46,11 @@ func kube(t *testing.T, ns string, args ...string) string {
 
 func httpDo(t *testing.T, method, rawURL, bearer string, form url.Values, body any) (int, []byte) {
 	t.Helper()
+	return httpWithHeaders(t, method, rawURL, bearer, form, body, nil)
+}
+
+func httpWithHeaders(t *testing.T, method, rawURL, bearer string, form url.Values, body any, headers http.Header) (int, []byte) {
+	t.Helper()
 	var rd io.Reader = http.NoBody
 	ct := ""
 	switch {
@@ -56,8 +61,15 @@ func httpDo(t *testing.T, method, rawURL, bearer string, form url.Values, body a
 		require.NoError(t, err)
 		rd, ct = bytes.NewReader(b), "application/json"
 	}
-	req, err := http.NewRequestWithContext(t.Context(), method, rawURL, rd)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, rd)
 	require.NoError(t, err)
+	for key, values := range headers {
+		for _, value := range values {
+			req.Header.Add(key, value)
+		}
+	}
 	if ct != "" {
 		req.Header.Set("Content-Type", ct)
 	}

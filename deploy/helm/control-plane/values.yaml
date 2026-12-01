@@ -26,6 +26,7 @@ env:
   - name: EDGE_IDENTITIES
     value: spiffe://infrapilot.local/ns/infrapilot/sa/api-gateway
   - {name: INGESTION_IDENTITIES, value: "spiffe://infrapilot.local/ns/infrapilot/sa/telemetry-ingestion"}
+  - {name: PERMISSION_CHECK_IDENTITIES, value: "spiffe://infrapilot.local/ns/infrapilot/sa/incident-engine,spiffe://infrapilot.local/ns/infrapilot/sa/notification-service"}
   - {name: DELEGATED_READER_IDENTITIES, value: "spiffe://infrapilot.local/ns/infrapilot/sa/query-service,spiffe://infrapilot.local/ns/infrapilot/sa/check-runner"}
   - {name: KAFKA_DEPLOYMENT_ID, value: control-plane}
   - name: DB_MAX_CONNS
@@ -40,6 +41,8 @@ networkPolicy:
         matchLabels:
           app.kubernetes.io/name: api-gateway
     - podSelector: {matchLabels: {app.kubernetes.io/name: check-runner}}
+    - podSelector: {matchLabels: {app.kubernetes.io/name: incident-engine}}
+    - podSelector: {matchLabels: {app.kubernetes.io/name: notification-service}}
     - podSelector: {matchLabels: {app.kubernetes.io/name: query-service}}
     - podSelector: {matchLabels: {app.kubernetes.io/name: telemetry-ingestion}}
   egress:

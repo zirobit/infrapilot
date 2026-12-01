@@ -3,6 +3,9 @@ package http
 import (
 	"context"
 
+	incv1 "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/incidents/v1"
+	notifyv1 "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/notifications/v1"
+
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	checksv1 "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/checks/v1"
@@ -14,6 +17,8 @@ import (
 
 // Upstreams are the control-plane clients the handlers call.
 type Upstreams struct {
+	Notifications notifyv1.NotificationServiceClient
+	Incidents     incv1.IncidentServiceClient
 	Organizations cpv1.OrganizationServiceClient
 	Projects      cpv1.ProjectServiceClient
 	Members       cpv1.MemberServiceClient

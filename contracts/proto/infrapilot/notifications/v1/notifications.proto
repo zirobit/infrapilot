@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package infrapilot.notifications.v1;
+
+service NotificationService {
+  rpc PutChannel(PutChannelRequest) returns (PutChannelResponse);
+  rpc ListChannels(ListChannelsRequest) returns (ListChannelsResponse);
+}
+
+message Channel {
+  string id = 1;
+  string kind = 2;
+  string destination = 3;
+  bool enabled = 4;
+  repeated string states = 5;
+}
+message PutChannelRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  Channel channel = 3;
+}
+message PutChannelResponse {}
+message ListChannelsRequest {
+  string organization_id = 1;
+  string project_id = 2;
+}
+message ListChannelsResponse {
+  repeated Channel channels = 1;
+}

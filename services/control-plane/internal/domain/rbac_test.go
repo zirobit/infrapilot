@@ -14,18 +14,22 @@ func TestPermissions_Matrix(t *testing.T) {
 	t.Parallel()
 	const o, a, op, v = "owner", "admin", "operator", "viewer"
 	want := map[domain.Permission][]string{
-		domain.PermOrgRead:       {o, a, op, v},
-		domain.PermMemberRead:    {o, a, op, v},
-		domain.PermProjectRead:   {o, a, op, v},
-		domain.PermResourceRead:  {o, a, op, v},
-		domain.PermResourceWrite: {o, a, op},
-		domain.PermProjectWrite:  {o, a},
-		domain.PermMemberManage:  {o, a},
-		domain.PermAPIKeyRead:    {o, a},
-		domain.PermAPIKeyManage:  {o, a},
-		domain.PermAuditRead:     {o, a},
-		domain.PermOrgUpdate:     {o, a},
-		domain.PermOrgDelete:     {o},
+		domain.PermOrgRead:             {o, a, op, v},
+		domain.PermMemberRead:          {o, a, op, v},
+		domain.PermProjectRead:         {o, a, op, v},
+		domain.PermResourceRead:        {o, a, op, v},
+		domain.PermResourceWrite:       {o, a, op},
+		domain.PermIncidentRead:        {o, a, op, v},
+		domain.PermIncidentAcknowledge: {o, a, op},
+		domain.PermAlertRuleWrite:      {o, a, op},
+		domain.PermNotificationManage:  {o, a},
+		domain.PermProjectWrite:        {o, a},
+		domain.PermMemberManage:        {o, a},
+		domain.PermAPIKeyRead:          {o, a},
+		domain.PermAPIKeyManage:        {o, a},
+		domain.PermAuditRead:           {o, a},
+		domain.PermOrgUpdate:           {o, a},
+		domain.PermOrgDelete:           {o},
 	}
 	require.Len(t, want, len(domain.Permissions), "every permission is in the golden table")
 	for _, perm := range domain.Permissions {

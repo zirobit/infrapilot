@@ -1,0 +1,36 @@
+environment: ""
+image: {repository: infrapilot/incident-engine, tag: ""}
+replicaCount: 2
+ports: {http: 0, admin: 8081, grpc: 9090}
+resources:
+  requests: {cpu: 250m, memory: 192Mi}
+  limits: {memory: 512Mi}
+tls: {enabled: true}
+env:
+  - {name: DB_MAX_CONNS, value: "2"}
+  - name: DATABASE_URL
+    valueFrom: {secretKeyRef: {name: incident-engine-db, key: app-url}}
+  - name: BATCH_DATABASE_URL
+    valueFrom: {secretKeyRef: {name: incident-engine-db, key: batch-url}}
+  - {name: EDGE_IDENTITIES, value: "spiffe://infrapilot.local/ns/infrapilot/sa/api-gateway"}
+  - {name: CONTROL_PLANE_TARGET, value: "dns:///control-plane-grpc.infrapilot.svc:9090"}
+  - {name: CONTROL_PLANE_SERVER_NAME, value: "control-plane-grpc.infrapilot.svc"}
+  - {name: CONTROL_PLANE_SERVER_IDENTITY, value: "spiffe://infrapilot.local/ns/infrapilot/sa/control-plane"}
+  - {name: CONTROL_PLANE_TLS_CERT_FILE, value: /etc/infrapilot/tls/tls.crt}
+  - {name: CONTROL_PLANE_TLS_KEY_FILE, value: /etc/infrapilot/tls/tls.key}
+  - {name: CONTROL_PLANE_TLS_CA_FILE, value: /etc/infrapilot/tls/ca.crt}
+  - {name: CONTROL_PLANE_TIMEOUT, value: 2s}
+  - name: AMQP_URL
+    valueFrom: {secretKeyRef: {name: incident-engine-broker, key: url}}
+networkPolicy:
+  ingress:
+    - podSelector: {matchLabels: {app.kubernetes.io/name: api-gateway}}
+  egress:
+    rules: []
+migration:
+  enabled: true
+  args: [migrate]
+  env:
+    - name: MIGRATION_DATABASE_URL
+      valueFrom: {secretKeyRef: {name: incident-engine-db, key: migrator-url}}
+  egress: []

@@ -55,6 +55,18 @@ env:
   - {name: QUERYSERVICE_TLS_CERT_FILE, value: /etc/infrapilot/tls/tls.crt}
   - {name: QUERYSERVICE_TLS_KEY_FILE, value: /etc/infrapilot/tls/tls.key}
   - {name: QUERYSERVICE_TLS_CA_FILE, value: /etc/infrapilot/tls/ca.crt}
+  - {name: NOTIFICATIONS_TARGET, value: "dns:///notification-service-grpc.infrapilot.svc:9090"}
+  - {name: NOTIFICATIONS_SERVER_NAME, value: notification-service-grpc.infrapilot.svc}
+  - {name: NOTIFICATIONS_SERVER_IDENTITY, value: "spiffe://infrapilot.local/ns/infrapilot/sa/notification-service"}
+  - {name: NOTIFICATIONS_TLS_CERT_FILE, value: /etc/infrapilot/tls/tls.crt}
+  - {name: NOTIFICATIONS_TLS_KEY_FILE, value: /etc/infrapilot/tls/tls.key}
+  - {name: NOTIFICATIONS_TLS_CA_FILE, value: /etc/infrapilot/tls/ca.crt}
+  - {name: INCIDENTENGINE_TARGET, value: "dns:///incident-engine-grpc.infrapilot.svc:9090"}
+  - {name: INCIDENTENGINE_SERVER_NAME, value: incident-engine-grpc.infrapilot.svc}
+  - {name: INCIDENTENGINE_SERVER_IDENTITY, value: "spiffe://infrapilot.local/ns/infrapilot/sa/incident-engine"}
+  - {name: INCIDENTENGINE_TLS_CERT_FILE, value: /etc/infrapilot/tls/tls.crt}
+  - {name: INCIDENTENGINE_TLS_KEY_FILE, value: /etc/infrapilot/tls/tls.key}
+  - {name: INCIDENTENGINE_TLS_CA_FILE, value: /etc/infrapilot/tls/ca.crt}
   - name: GRPC_DISABLED
     value: "true"
 # Environment-specific settings (an environment's values file replaces this list as a whole).
@@ -91,5 +103,9 @@ networkPolicy:
       - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: check-runner}}}]
         ports: [{port: 9090, protocol: TCP}]
       - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: query-service}}}]
+        ports: [{port: 9090, protocol: TCP}]
+      - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: notification-service}}}]
+        ports: [{port: 9090, protocol: TCP}]
+      - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: incident-engine}}}]
         ports: [{port: 9090, protocol: TCP}]
       # Redis and the identity provider: set per environment.

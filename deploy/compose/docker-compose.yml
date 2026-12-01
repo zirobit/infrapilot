@@ -13,6 +13,31 @@ x-logging: &logging
     options: { max-size: "10m", max-file: "3" }
 
 services:
+  rabbitmq:
+    image: rabbitmq:4.2-management@sha256:4e1c1636957aa13c2dbeb8c92606891ac0c396999bb4d7c3a7e3ba38430df7fa
+    profiles: [tasks]
+    <<: *logging
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-infrapilot}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        : "$${RABBITMQ_DEFAULT_PASS:?run make secrets to generate broker credentials}"
+        exec docker-entrypoint.sh rabbitmq-server
+    ports: ["${BIND_ADDR:-127.0.0.1}:${RABBITMQ_PORT:-5672}:5672"]
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
   # ---------------------------------------------------------------- core
   postgres:
     image: postgres:17.6-alpine
@@ -282,6 +307,7 @@ services:
         limits: { memory: 384M }
 
 volumes:
+  rabbitmq-data:
   postgres-data:
   kafka-data:
   timescaledb-data:

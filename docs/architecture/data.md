@@ -57,8 +57,8 @@ All topics: replication factor 3 (prod), `min.insync.replicas=2`, producers `ack
 
 Ordering is guaranteed only per key. Consumers commit offsets **after** durable processing (at-least-once).
 Poison messages → `<topic>.dlq` after N attempts with error metadata headers.
-The M03 dead-letter topics have one partition and seven days of retention. The
-[topic manifest and provisioner](../../deploy/kafka/README.md) define the M03 Kafka topology.
+The check, telemetry and resource dead-letter topics have one partition and seven days of retention. The
+[topic manifest and provisioner](../../deploy/kafka/README.md) define the Kafka topology through M04.
 
 ## 4. RabbitMQ queues
 
@@ -111,6 +111,10 @@ Every pool is explicit and counted against the cluster's `max_connections` (Post
 ```
 
 - Defaults: request pools 10 connections, migration pool 1, Keycloak 20 (compose), `max_connections` 200 (compose).
+- With the shipped replica counts and one surge pod per service, the control plane uses up to 30 connections.
+  The check runner uses 72 (four pods, two pools of nine). The incident engine and notification service
+  together use 24 (three pods each, two pools of two). Four migrations, one purge job, Keycloak (20)
+  and three reserved connections bring the total to 154 of the 160 budgeted slots. TimescaleDB is a separate cluster.
 - Each role also carries a hard cap (`ALTER ROLE … CONNECTION LIMIT n`) set at provisioning time in prod.
 - When the sum no longer fits, the answer is the CloudNativePG PgBouncer pooler (transaction mode) in front of
   the cluster, not a larger `max_connections`. Server-side timeouts are role defaults (ADR-0018), so they survive

@@ -81,19 +81,23 @@ func (Role) EnumDescriptor() ([]byte, []int) {
 type Permission int32
 
 const (
-	Permission_PERMISSION_UNSPECIFIED    Permission = 0
-	Permission_PERMISSION_ORG_READ       Permission = 1
-	Permission_PERMISSION_ORG_UPDATE     Permission = 2
-	Permission_PERMISSION_ORG_DELETE     Permission = 3
-	Permission_PERMISSION_MEMBER_READ    Permission = 4
-	Permission_PERMISSION_MEMBER_MANAGE  Permission = 5
-	Permission_PERMISSION_PROJECT_READ   Permission = 6
-	Permission_PERMISSION_PROJECT_WRITE  Permission = 7
-	Permission_PERMISSION_RESOURCE_READ  Permission = 8
-	Permission_PERMISSION_RESOURCE_WRITE Permission = 9
-	Permission_PERMISSION_APIKEY_READ    Permission = 10
-	Permission_PERMISSION_APIKEY_MANAGE  Permission = 11
-	Permission_PERMISSION_AUDIT_READ     Permission = 12
+	Permission_PERMISSION_UNSPECIFIED          Permission = 0
+	Permission_PERMISSION_ORG_READ             Permission = 1
+	Permission_PERMISSION_ORG_UPDATE           Permission = 2
+	Permission_PERMISSION_ORG_DELETE           Permission = 3
+	Permission_PERMISSION_MEMBER_READ          Permission = 4
+	Permission_PERMISSION_MEMBER_MANAGE        Permission = 5
+	Permission_PERMISSION_PROJECT_READ         Permission = 6
+	Permission_PERMISSION_PROJECT_WRITE        Permission = 7
+	Permission_PERMISSION_RESOURCE_READ        Permission = 8
+	Permission_PERMISSION_RESOURCE_WRITE       Permission = 9
+	Permission_PERMISSION_APIKEY_READ          Permission = 10
+	Permission_PERMISSION_APIKEY_MANAGE        Permission = 11
+	Permission_PERMISSION_AUDIT_READ           Permission = 12
+	Permission_PERMISSION_INCIDENT_READ        Permission = 13
+	Permission_PERMISSION_INCIDENT_ACKNOWLEDGE Permission = 14
+	Permission_PERMISSION_ALERT_RULE_WRITE     Permission = 15
+	Permission_PERMISSION_NOTIFICATION_MANAGE  Permission = 16
 )
 
 // Enum value maps for Permission.
@@ -112,21 +116,29 @@ var (
 		10: "PERMISSION_APIKEY_READ",
 		11: "PERMISSION_APIKEY_MANAGE",
 		12: "PERMISSION_AUDIT_READ",
+		13: "PERMISSION_INCIDENT_READ",
+		14: "PERMISSION_INCIDENT_ACKNOWLEDGE",
+		15: "PERMISSION_ALERT_RULE_WRITE",
+		16: "PERMISSION_NOTIFICATION_MANAGE",
 	}
 	Permission_value = map[string]int32{
-		"PERMISSION_UNSPECIFIED":    0,
-		"PERMISSION_ORG_READ":       1,
-		"PERMISSION_ORG_UPDATE":     2,
-		"PERMISSION_ORG_DELETE":     3,
-		"PERMISSION_MEMBER_READ":    4,
-		"PERMISSION_MEMBER_MANAGE":  5,
-		"PERMISSION_PROJECT_READ":   6,
-		"PERMISSION_PROJECT_WRITE":  7,
-		"PERMISSION_RESOURCE_READ":  8,
-		"PERMISSION_RESOURCE_WRITE": 9,
-		"PERMISSION_APIKEY_READ":    10,
-		"PERMISSION_APIKEY_MANAGE":  11,
-		"PERMISSION_AUDIT_READ":     12,
+		"PERMISSION_UNSPECIFIED":          0,
+		"PERMISSION_ORG_READ":             1,
+		"PERMISSION_ORG_UPDATE":           2,
+		"PERMISSION_ORG_DELETE":           3,
+		"PERMISSION_MEMBER_READ":          4,
+		"PERMISSION_MEMBER_MANAGE":        5,
+		"PERMISSION_PROJECT_READ":         6,
+		"PERMISSION_PROJECT_WRITE":        7,
+		"PERMISSION_RESOURCE_READ":        8,
+		"PERMISSION_RESOURCE_WRITE":       9,
+		"PERMISSION_APIKEY_READ":          10,
+		"PERMISSION_APIKEY_MANAGE":        11,
+		"PERMISSION_AUDIT_READ":           12,
+		"PERMISSION_INCIDENT_READ":        13,
+		"PERMISSION_INCIDENT_ACKNOWLEDGE": 14,
+		"PERMISSION_ALERT_RULE_WRITE":     15,
+		"PERMISSION_NOTIFICATION_MANAGE":  16,
 	}
 )
 
@@ -402,7 +414,7 @@ const file_infrapilot_controlplane_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"ROLE_ADMIN\x10\x02\x12\x11\n" +
 	"\rROLE_OPERATOR\x10\x03\x12\x0f\n" +
-	"\vROLE_VIEWER\x10\x04*\xfe\x02\n" +
+	"\vROLE_VIEWER\x10\x04*\x86\x04\n" +
 	"\n" +
 	"Permission\x12\x1a\n" +
 	"\x16PERMISSION_UNSPECIFIED\x10\x00\x12\x17\n" +
@@ -418,7 +430,11 @@ const file_infrapilot_controlplane_v1_common_proto_rawDesc = "" +
 	"\x16PERMISSION_APIKEY_READ\x10\n" +
 	"\x12\x1c\n" +
 	"\x18PERMISSION_APIKEY_MANAGE\x10\v\x12\x19\n" +
-	"\x15PERMISSION_AUDIT_READ\x10\f*w\n" +
+	"\x15PERMISSION_AUDIT_READ\x10\f\x12\x1c\n" +
+	"\x18PERMISSION_INCIDENT_READ\x10\r\x12#\n" +
+	"\x1fPERMISSION_INCIDENT_ACKNOWLEDGE\x10\x0e\x12\x1f\n" +
+	"\x1bPERMISSION_ALERT_RULE_WRITE\x10\x0f\x12\"\n" +
+	"\x1ePERMISSION_NOTIFICATION_MANAGE\x10\x10*w\n" +
 	"\vApiKeyScope\x12\x1d\n" +
 	"\x19API_KEY_SCOPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12API_KEY_SCOPE_READ\x10\x01\x12\x17\n" +

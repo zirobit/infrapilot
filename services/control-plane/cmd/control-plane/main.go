@@ -36,6 +36,7 @@ type Config struct {
 	EdgeIdentities []string `env:"EDGE_IDENTITIES" envSeparator:"," envDefault:""`
 	// IngestionIdentities are allowed to bind telemetry credentials to resources (ADR-0029).
 	IngestionIdentities []string      `env:"INGESTION_IDENTITIES" envSeparator:"," envDefault:""`
+	PermissionCheckers  []string      `env:"PERMISSION_CHECK_IDENTITIES" envSeparator:"," envDefault:""`
 	DelegatedReaders    []string      `env:"DELEGATED_READER_IDENTITIES" envSeparator:"," envDefault:""`
 	KafkaBrokers        []string      `env:"KAFKA_BROKERS" envSeparator:"," envDefault:""`
 	KafkaDeploymentID   string        `env:"KAFKA_DEPLOYMENT_ID" envDefault:""`
@@ -52,13 +53,13 @@ func (c *Config) Validate() error {
 	if c.DBMaxConns < 1 || c.DBMaxConns > 100 {
 		errs = append(errs, errors.New("DB_MAX_CONNS must be between 1 and 100"))
 	}
-	for _, id := range slices.Concat(c.EdgeIdentities, c.IngestionIdentities, c.DelegatedReaders) {
+	for _, id := range slices.Concat(c.EdgeIdentities, c.IngestionIdentities, c.DelegatedReaders, c.PermissionCheckers) {
 		if !strings.HasPrefix(id, "spiffe://") {
 			errs = append(errs, fmt.Errorf("identity %q must be a spiffe:// URI", id))
 		}
 	}
 	for _, id := range c.IngestionIdentities {
-		if slices.Contains(c.EdgeIdentities, id) || slices.Contains(c.DelegatedReaders, id) {
+		if slices.Contains(c.EdgeIdentities, id) || slices.Contains(c.DelegatedReaders, id) || slices.Contains(c.PermissionCheckers, id) {
 			errs = append(errs, errors.New("ingestion identities must not accept user principals"))
 			break
 		}
@@ -91,7 +92,7 @@ func run(args []string) error {
 		Common: cfg.Common, LogConfig: logCfg, Logger: logger,
 		DatabaseURL: cfg.DatabaseURL, MigrationDatabaseURL: cfg.MigrationDatabaseURL, BatchDatabaseURL: cfg.BatchDatabaseURL,
 		DBMaxConns: cfg.DBMaxConns, EdgeIdentities: cfg.EdgeIdentities, IngestionIdentities: cfg.IngestionIdentities,
-		DelegatedReaders: cfg.DelegatedReaders, KafkaDeploymentID: cfg.KafkaDeploymentID,
+		PermissionCheckers: cfg.PermissionCheckers, DelegatedReaders: cfg.DelegatedReaders, KafkaDeploymentID: cfg.KafkaDeploymentID,
 		Kafka: kafka.Config{Brokers: cfg.KafkaBrokers, ClientID: cfg.ServiceName,
 			CAFile: cfg.KafkaCAFile, CertFile: cfg.KafkaCertFile, KeyFile: cfg.KafkaKeyFile},
 	}

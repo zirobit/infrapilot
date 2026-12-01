@@ -1,0 +1,10 @@
+apiVersion: v2
+name: incident-engine
+description: Incident correlation, lifecycle history and notification tasks.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: infrapilot-lib
+    version: 0.4.0
+    repository: file://../infrapilot-lib

@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package infrapilot.incidents.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// IncidentTransition is the durable fact recorded for a single timeline revision.
+message IncidentTransition {
+  string incident_id = 1;
+  string project_id = 2;
+  string resource_id = 3;
+  string check_id = 4;
+  string rule_id = 5;
+  string fingerprint = 6;
+  string state = 7;
+  uint64 revision = 8;
+  google.protobuf.Timestamp changed_at = 9;
+}
+
+// DeliverNotification freezes the incident revision used when matching routes.
+message DeliverNotification {
+  IncidentTransition transition = 1;
+}
+
+service IncidentService {
+  rpc ListIncidents(ListIncidentsRequest) returns (ListIncidentsResponse);
+  rpc GetTimeline(GetTimelineRequest) returns (GetTimelineResponse);
+  rpc Acknowledge(AcknowledgeRequest) returns (AcknowledgeResponse);
+  rpc SetRule(SetRuleRequest) returns (SetRuleResponse);
+}
+
+message ListIncidentsRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  string after_incident_id = 3;
+}
+message ListIncidentsResponse {
+  repeated IncidentTransition incidents = 1;
+}
+message GetTimelineRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  string incident_id = 3;
+  uint64 after_revision = 4;
+}
+message GetTimelineResponse {
+  repeated IncidentTransition transitions = 1;
+}
+message AcknowledgeRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  string incident_id = 3;
+  int64 expected_revision = 4;
+}
+message AcknowledgeResponse {}
+message SetRuleRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  string rule_id = 3;
+  bool enabled = 4;
+}
+message SetRuleResponse {}

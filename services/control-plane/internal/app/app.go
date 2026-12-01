@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -38,7 +39,7 @@ type Options struct {
 	DBMaxConns                                          int32
 	EdgeIdentities                                      []string
 	IngestionIdentities                                 []string
-	DelegatedReaders                                    []string
+	DelegatedReaders, PermissionCheckers                []string
 	Kafka                                               kafka.Config
 	KafkaDeploymentID                                   string
 }
@@ -128,8 +129,8 @@ func Serve(ctx context.Context, o Options) (err error) {
 		MaxConcurrentStreams: c.GRPC.MaxConcurrentStreams,
 		TLSCertFile:          c.GRPC.TLSCertFile, TLSKeyFile: c.GRPC.TLSKeyFile, TLSClientCAFile: c.GRPC.TLSClientCAFile,
 	}, grpcserver.WithLogger(logger), grpcserver.WithTracerProvider(tel.TracerProvider()), grpcserver.WithMeterProvider(tel.MeterProvider()),
-		grpcserver.WithPeerPolicy(grpcserver.PeerPolicy{Rules: cpgrpc.PeerRules(o.EdgeIdentities, o.IngestionIdentities, o.DelegatedReaders...), InsecureIdentity: insecureIdentity}),
-		grpcserver.WithUnaryInterceptors(cpgrpc.PrincipalInterceptor(svc, o.EdgeIdentities, logger, o.DelegatedReaders...)))
+		grpcserver.WithPeerPolicy(grpcserver.PeerPolicy{Rules: cpgrpc.PeerRules(o.EdgeIdentities, o.IngestionIdentities, o.DelegatedReaders, o.PermissionCheckers), InsecureIdentity: insecureIdentity}),
+		grpcserver.WithUnaryInterceptors(cpgrpc.PrincipalInterceptor(svc, o.EdgeIdentities, logger, slices.Concat(o.DelegatedReaders, o.PermissionCheckers)...)))
 	if err != nil {
 		return err
 	}

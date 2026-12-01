@@ -22,6 +22,10 @@ var (
 		cpv1.Permission_PERMISSION_PROJECT_WRITE: domain.PermProjectWrite, cpv1.Permission_PERMISSION_RESOURCE_READ: domain.PermResourceRead,
 		cpv1.Permission_PERMISSION_RESOURCE_WRITE: domain.PermResourceWrite, cpv1.Permission_PERMISSION_APIKEY_READ: domain.PermAPIKeyRead,
 		cpv1.Permission_PERMISSION_APIKEY_MANAGE: domain.PermAPIKeyManage, cpv1.Permission_PERMISSION_AUDIT_READ: domain.PermAuditRead,
+		cpv1.Permission_PERMISSION_INCIDENT_READ:        domain.PermIncidentRead,
+		cpv1.Permission_PERMISSION_INCIDENT_ACKNOWLEDGE: domain.PermIncidentAcknowledge,
+		cpv1.Permission_PERMISSION_ALERT_RULE_WRITE:     domain.PermAlertRuleWrite,
+		cpv1.Permission_PERMISSION_NOTIFICATION_MANAGE:  domain.PermNotificationManage,
 	}
 	scopeToProto = map[domain.Scope]cpv1.ApiKeyScope{
 		domain.ScopeRead: cpv1.ApiKeyScope_API_KEY_SCOPE_READ, domain.ScopeWrite: cpv1.ApiKeyScope_API_KEY_SCOPE_WRITE,
