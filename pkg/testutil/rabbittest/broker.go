@@ -32,7 +32,7 @@ func Start(t *testing.T) Broker {
 	}, Started: true})
 	testcontainers.CleanupContainer(t, c)
 	require.NoError(t, err)
-	ep, err := c.Endpoint(ctx, "")
+	ep, err := c.PortEndpoint(ctx, "5672/tcp", "")
 	require.NoError(t, err)
 	return Broker{Address: (&url.URL{Scheme: "amqp", Host: ep, User: url.UserPassword("integration", password)}).String(), container: c}
 }

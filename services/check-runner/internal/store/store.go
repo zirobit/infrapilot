@@ -279,17 +279,13 @@ func (s *Store) Complete(ctx context.Context, row db.Check, measurement domain.M
 	}
 	var changed int64
 	err = s.batch.WithSystemTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		q := db.New(tx)
 		var completeErr error
 		// #nosec G115 -- CheckOutcome is a small protobuf enum that fits in int16.
-		changed, completeErr = q.CompleteCheck(ctx, db.CompleteCheckParams{ID: row.ID, OrganizationID: row.OrganizationID,
+		changed, completeErr = db.New(tx).CompleteCheck(ctx, db.CompleteCheckParams{CheckID: row.ID, OrganizationID: row.OrganizationID,
 			NextRunAt: row.NextRunAt, LeaseEpoch: row.LeaseEpoch, LeaseOwner: row.LeaseOwner,
-			Column1: domain.JitterMS(row.ID), LastOutcome: pgtype.Int2{Int16: int16(outcome), Valid: true}, LastObservedAt: &measurement.ObservedAt})
-		if completeErr != nil || changed == 0 {
-			return completeErr
-		}
-		return q.SaveResult(ctx, db.SaveResultParams{ID: id, RoutingKey: row.OrganizationID.String() + "/" + row.ID.String(),
-			TraceParent: event.GetTraceParent(), Payload: payload})
+			JitterMs: domain.JitterMS(row.ID), LastOutcome: pgtype.Int2{Int16: int16(outcome), Valid: true}, LastObservedAt: &measurement.ObservedAt,
+			EventID: id, TraceParent: event.GetTraceParent(), Payload: payload})
+		return completeErr
 	})
 	return changed == 1 && err == nil, err
 }

@@ -95,23 +95,27 @@ FROM due WHERE c.id = due.id
 RETURNING c.*;
 
 -- name: CompleteCheck :execrows
-UPDATE checks c SET lease_owner = NULL, lease_until = NULL,
-    next_run_at = greatest(c.next_run_at + c.interval_seconds * interval '1 second', now())
-      + $1::integer * interval '1 millisecond',
-    last_outcome = $2, last_observed_at = $3
-WHERE c.id = $4 AND c.organization_id = $5 AND c.enabled
-  AND c.next_run_at = $6 AND c.lease_epoch = $7 AND c.lease_owner = $8
-  AND c.lease_until > now()
-  AND EXISTS (
-    SELECT 1 FROM resource_projection r
-    JOIN resource_partitions p ON p.kafka_partition = r.kafka_partition AND p.generation = r.generation
-      AND p.rebuild_since IS NULL AND p.caught_up_at >= now() - interval '6 days'
-    WHERE r.organization_id = c.organization_id AND r.resource_id = c.resource_id
-      AND r.project_id = c.project_id AND r.active
-  );
-
--- name: SaveResult :exec
-INSERT INTO check_result_outbox (id, routing_key, trace_parent, payload) VALUES (@id, @routing_key, @trace_parent, @payload);
+-- An expired lease updates zero rows and cannot generate an outbox record.
+WITH completed AS (
+    UPDATE checks c SET lease_owner = NULL, lease_until = NULL,
+        next_run_at = greatest(c.next_run_at + c.interval_seconds * interval '1 second', now())
+          + sqlc.arg(jitter_ms)::integer * interval '1 millisecond',
+        last_outcome = sqlc.arg(last_outcome), last_observed_at = sqlc.arg(last_observed_at)
+    WHERE c.id = sqlc.arg(check_id) AND c.organization_id = sqlc.arg(organization_id) AND c.enabled
+      AND c.next_run_at = sqlc.arg(next_run_at) AND c.lease_epoch = sqlc.arg(lease_epoch) AND c.lease_owner = sqlc.arg(lease_owner)
+      AND c.lease_until > now()
+      AND EXISTS (
+        SELECT 1 FROM resource_projection r
+        JOIN resource_partitions p ON p.kafka_partition = r.kafka_partition AND p.generation = r.generation
+          AND p.rebuild_since IS NULL AND p.caught_up_at >= now() - interval '6 days'
+        WHERE r.organization_id = c.organization_id AND r.resource_id = c.resource_id
+          AND r.project_id = c.project_id AND r.active
+      )
+    RETURNING c.id, c.organization_id
+)
+INSERT INTO check_result_outbox (id, routing_key, trace_parent, payload)
+SELECT sqlc.arg(event_id)::uuid, organization_id::text || '/' || id::text, sqlc.arg(trace_parent)::text, sqlc.arg(payload)::bytea
+FROM completed;
 
 -- name: NextResults :many
 SELECT o.* FROM check_result_outbox o WHERE o.sent_at IS NULL

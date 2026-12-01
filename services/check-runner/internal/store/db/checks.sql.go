@@ -95,39 +95,52 @@ func (q *Queries) ClaimChecks(ctx context.Context, arg ClaimChecksParams) ([]Che
 }
 
 const completeCheck = `-- name: CompleteCheck :execrows
-UPDATE checks c SET lease_owner = NULL, lease_until = NULL,
-    next_run_at = greatest(c.next_run_at + c.interval_seconds * interval '1 second', now())
-      + $1::integer * interval '1 millisecond',
-    last_outcome = $2, last_observed_at = $3
-WHERE c.id = $4 AND c.organization_id = $5 AND c.enabled
-  AND c.next_run_at = $6 AND c.lease_epoch = $7 AND c.lease_owner = $8
-  AND c.lease_until > now()
-  AND EXISTS (
-    SELECT 1 FROM resource_projection r
-    JOIN resource_partitions p ON p.kafka_partition = r.kafka_partition AND p.generation = r.generation
-      AND p.rebuild_since IS NULL AND p.caught_up_at >= now() - interval '6 days'
-    WHERE r.organization_id = c.organization_id AND r.resource_id = c.resource_id
-      AND r.project_id = c.project_id AND r.active
-  )
+WITH completed AS (
+    UPDATE checks c SET lease_owner = NULL, lease_until = NULL,
+        next_run_at = greatest(c.next_run_at + c.interval_seconds * interval '1 second', now())
+          + $4::integer * interval '1 millisecond',
+        last_outcome = $5, last_observed_at = $6
+    WHERE c.id = $7 AND c.organization_id = $8 AND c.enabled
+      AND c.next_run_at = $9 AND c.lease_epoch = $10 AND c.lease_owner = $11
+      AND c.lease_until > now()
+      AND EXISTS (
+        SELECT 1 FROM resource_projection r
+        JOIN resource_partitions p ON p.kafka_partition = r.kafka_partition AND p.generation = r.generation
+          AND p.rebuild_since IS NULL AND p.caught_up_at >= now() - interval '6 days'
+        WHERE r.organization_id = c.organization_id AND r.resource_id = c.resource_id
+          AND r.project_id = c.project_id AND r.active
+      )
+    RETURNING c.id, c.organization_id
+)
+INSERT INTO check_result_outbox (id, routing_key, trace_parent, payload)
+SELECT $1::uuid, organization_id::text || '/' || id::text, $2::text, $3::bytea
+FROM completed
 `
 
 type CompleteCheckParams struct {
-	Column1        int32
+	EventID        uuid.UUID
+	TraceParent    string
+	Payload        []byte
+	JitterMs       int32
 	LastOutcome    pgtype.Int2
 	LastObservedAt *time.Time
-	ID             uuid.UUID
+	CheckID        uuid.UUID
 	OrganizationID uuid.UUID
 	NextRunAt      time.Time
 	LeaseEpoch     int64
 	LeaseOwner     *uuid.UUID
 }
 
+// An expired lease updates zero rows and cannot generate an outbox record.
 func (q *Queries) CompleteCheck(ctx context.Context, arg CompleteCheckParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeCheck,
-		arg.Column1,
+		arg.EventID,
+		arg.TraceParent,
+		arg.Payload,
+		arg.JitterMs,
 		arg.LastOutcome,
 		arg.LastObservedAt,
-		arg.ID,
+		arg.CheckID,
 		arg.OrganizationID,
 		arg.NextRunAt,
 		arg.LeaseEpoch,
@@ -533,27 +546,6 @@ func (q *Queries) SaveIdempotency(ctx context.Context, arg SaveIdempotencyParams
 		arg.Key,
 		arg.Fingerprint,
 		arg.CheckID,
-	)
-	return err
-}
-
-const saveResult = `-- name: SaveResult :exec
-INSERT INTO check_result_outbox (id, routing_key, trace_parent, payload) VALUES ($1, $2, $3, $4)
-`
-
-type SaveResultParams struct {
-	ID          uuid.UUID
-	RoutingKey  string
-	TraceParent string
-	Payload     []byte
-}
-
-func (q *Queries) SaveResult(ctx context.Context, arg SaveResultParams) error {
-	_, err := q.db.Exec(ctx, saveResult,
-		arg.ID,
-		arg.RoutingKey,
-		arg.TraceParent,
-		arg.Payload,
 	)
 	return err
 }
