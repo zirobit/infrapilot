@@ -8,6 +8,17 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 scripts/dependency-images.sh > "$out/images.txt"
 [[ -s "$out/images.txt" ]]
+# Every command passed here reads immutable registry data. Writes to main and
+# tag creation take place separately in the publisher.
+registry_read() {
+  local attempt
+  for attempt in 1 2 3; do
+    if "$@"; then return 0; fi
+    if (( attempt < 3 )); then sleep "$((attempt * 2 + RANDOM % 3))"; fi
+  done
+  return 1
+}
+
 while IFS= read -r ref; do
   name=${ref##*/}
   name=${name%%:*}
@@ -25,13 +36,23 @@ while IFS= read -r ref; do
         python3 scripts/check-dependency-scan.py "$report" "$ref" "$arch" --archive "$archive"
         rm "$archive" ;;
       *@sha256:*)
-        manifest=$(docker buildx imagetools inspect --raw "$ref" | jq -er --arg arch "$arch" \
+        manifest=$(registry_read docker buildx imagetools inspect --raw "$ref" | jq -er --arg arch "$arch" \
           '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch)] |
            if length == 1 then .[0].digest else error("ambiguous native manifest") end')
-        id=$(docker buildx imagetools inspect --raw "${ref%@*}@$manifest" | jq -er '.config.digest')
+        native_ref="${ref%@*}@$manifest"
+        id=$(registry_read docker buildx imagetools inspect --raw "$native_ref" | jq -er '.config.digest')
         [[ "$id" =~ ^sha256:[a-f0-9]{64}$ ]]
-        "${scan[@]}" --image-src remote --platform "linux/$arch" "$ref"
-        python3 scripts/check-dependency-scan.py "$report" "$ref" "$arch" "$id" ;;
+        archive="$tmp/image.tar"
+        # Reuse an exact native image from Docker. Pull by the child digest to
+        # preserve the developer's platform tags and cache interrupted layer downloads.
+        if ! docker image save --platform "linux/$arch" -o "$archive" "$ref" 2>/dev/null; then
+          registry_read docker pull --platform "linux/$arch" "$native_ref"
+          docker image save --platform "linux/$arch" -o "$archive" "$native_ref"
+        fi
+        "${scan[@]}" --input "$archive"
+        jq -e --arg id "$id" '.Metadata.ImageID == $id' "$report" >/dev/null
+        python3 scripts/check-dependency-scan.py "$report" "$ref" "$arch" --archive "$archive"
+        rm "$archive" ;;
       *) echo "Unsupported image reference $ref" >&2; exit 1 ;;
     esac
   done
