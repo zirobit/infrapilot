@@ -12,7 +12,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "control-plane retention purge has not succeeded for over 3 hours"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanepurgestale
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanepurgestale
 
       # Workloads calling RPCs they are not allowed to: a misconfigured identity or an intrusion attempt.
       - alert: ControlPlanePeerDenied
@@ -21,7 +21,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "control-plane keeps rejecting callers of {{ $labels.grpc_method }} (peer allow-list)"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanepeerdenied
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanepeerdenied
 
       - alert: ControlPlaneRPCLatencyP99High
         expr: |
@@ -31,4 +31,4 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "control-plane {{ $labels.grpc_method }} p99 above 250 ms"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanerpclatencyp99high
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanerpclatencyp99high

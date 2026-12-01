@@ -9,7 +9,7 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "More than 5% of OTLP exports cannot reach a required dependency"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/telemetry-ingestion.md#telemetryingestionunavailable
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/telemetry-ingestion.md#telemetryingestionunavailable
       - alert: TelemetryIngestionBackpressure
         expr: |
           sum by (job) (rate(telemetry_ingestion_exports_total{job="telemetry-ingestion",outcome="busy"}[5m])) > 1
@@ -17,4 +17,4 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "OTLP admission is rejecting more than one export per second"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/telemetry-ingestion.md#telemetryingestionbackpressure
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/telemetry-ingestion.md#telemetryingestionbackpressure

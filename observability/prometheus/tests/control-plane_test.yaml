@@ -19,7 +19,7 @@ tests:
           - exp_labels: { severity: warning }
             exp_annotations:
               summary: "control-plane retention purge has not succeeded for over 3 hours"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanepurgestale
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanepurgestale
 
   - name: purge never reported
     interval: 10m
@@ -33,7 +33,7 @@ tests:
           - exp_labels: { severity: warning }
             exp_annotations:
               summary: "control-plane retention purge has not succeeded for over 3 hours"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanepurgestale
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanepurgestale
 
   - name: peer denials and RPC latency
     interval: 1m
@@ -55,11 +55,11 @@ tests:
           - exp_labels: { severity: warning, job: control-plane, grpc_method: /infrapilot.controlplane.v1.OrganizationService/GetOrganization }
             exp_annotations:
               summary: "control-plane keeps rejecting callers of /infrapilot.controlplane.v1.OrganizationService/GetOrganization (peer allow-list)"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanepeerdenied
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanepeerdenied
       - eval_time: 25m
         alertname: ControlPlaneRPCLatencyP99High
         exp_alerts:
           - exp_labels: { severity: warning, job: control-plane, grpc_method: ListProjects }
             exp_annotations:
               summary: "control-plane ListProjects p99 above 250 ms"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanerpclatencyp99high
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/control-plane.md#controlplanerpclatencyp99high

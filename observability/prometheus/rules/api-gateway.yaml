@@ -10,7 +10,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.job }} admits requests without rate limiting (Redis unavailable)"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewayratelimitfailopen
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewayratelimitfailopen
 
       - alert: GatewayRedisBreakerOpen
         expr: max by (job, instance) (gateway_redis_breaker_open{job="api-gateway"}) == 1
@@ -18,7 +18,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Redis circuit breaker open on {{ $labels.instance }}"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewayredisbreakeropen
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewayredisbreakeropen
 
       # F02: the cached signing keys are old because the identity provider cannot be reached. Tokens still
       # validate, but key rotation at the identity provider would not be picked up.
@@ -28,7 +28,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.instance }} has not refreshed the identity provider's signing keys for over an hour"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewaysigningkeysstale
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewaysigningkeysstale
 
       # No keys at all: every user request gets 503 (API keys still work).
       - alert: GatewaySigningKeysUnavailable
@@ -37,7 +37,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "{{ $labels.instance }} has no signing keys; user requests fail with 503"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewaysigningkeysunavailable
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewaysigningkeysunavailable
 
       - alert: GatewayUpstreamUnavailable
         expr: |
@@ -48,7 +48,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "More than 5 % of calls to {{ $labels.grpc_upstream }} fail as unavailable"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewayupstreamunavailable
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewayupstreamunavailable
 
       # Sustained authentication failures: broken client, expired credentials in automation, or credential stuffing.
       - alert: GatewayAuthFailureSpike
@@ -57,7 +57,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.job }} answers more than 5 unauthenticated requests per second"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewayauthfailurespike
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewayauthfailurespike
 
       # Public read p99 SLO: < 300 ms (docs/architecture/overview.md §6).
       - alert: GatewayReadLatencyP99High
@@ -68,4 +68,4 @@ groups:
         labels: { severity: warning, slo: latency }
         annotations:
           summary: "{{ $labels.job }} read p99 latency is above the 300 ms objective"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewayreadlatencyp99high
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/api-gateway.md#gatewayreadlatencyp99high

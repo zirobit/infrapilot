@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=build /out/control-plane /control-plane
 ARG REVISION=unknown
-LABEL org.opencontainers.image.source="https://github.com/bytepharaoh/infrapilot" \
+LABEL org.opencontainers.image.source="https://github.com/zirobit/infrapilot" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.title="infrapilot-control-plane" \
       org.opencontainers.image.licenses="Apache-2.0"

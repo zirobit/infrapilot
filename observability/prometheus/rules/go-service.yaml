@@ -26,7 +26,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "Scrape target {{ $labels.job }}/{{ $labels.instance }} is down"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#servicetargetdown
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#servicetargetdown
 
       # The expected service inventory persists when every sample for a service expires.
       - alert: ServiceTelemetryAbsent
@@ -35,7 +35,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "{{ $labels.job }} stopped pushing telemetry"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#servicetelemetryabsent
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#servicetelemetryabsent
 
       # Only instances that are still reporting: a terminated pod's last pushed sample is health_ready=0
       # (the gate closes on shutdown) and pushed series carry no staleness marker, so without the freshness
@@ -49,7 +49,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "{{ $labels.job }}/{{ $labels.instance }} has reported not-ready for 5 minutes"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#servicenotready
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#servicenotready
 
       - alert: DependencyCheckFailing
         expr: min by (job, instance, check) (health_check_up) == 0
@@ -57,7 +57,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Dependency check {{ $labels.check }} failing on {{ $labels.job }}/{{ $labels.instance }}"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#dependencycheckfailing
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#dependencycheckfailing
 
       # Multi-window burn-rate alerts (Google SRE workbook): 14.4x burns 2 % of the 30-day budget in 1 h,
       # 6x burns 5 % in 6 h. Both windows must agree so a short spike does not page.
@@ -70,7 +70,7 @@ groups:
         labels: { severity: critical, slo: availability }
         annotations:
           summary: "{{ $labels.job }} is burning its 99.9 % availability budget 14x too fast"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#httperrorbudgetburn
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#httperrorbudgetburn
 
       - alert: HttpErrorBudgetBurnSlow
         expr: |
@@ -81,7 +81,7 @@ groups:
         labels: { severity: warning, slo: availability }
         annotations:
           summary: "{{ $labels.job }} is burning its 99.9 % availability budget 6x too fast"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#httperrorbudgetburn
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#httperrorbudgetburn
 
       - alert: HttpHighErrorRate
         expr: job:http_requests_errors:ratio_rate5m > 0.05 and job:http_requests:rate5m > 0.5
@@ -89,7 +89,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "{{ $labels.job }}: more than 5% of HTTP responses are 5xx"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#httphigherrorrate
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#httphigherrorrate
 
       - alert: HttpHighLatencyP99
         expr: |
@@ -99,7 +99,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.job }}: HTTP p99 latency above the 300 ms SLO"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#httphighlatencyp99
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#httphighlatencyp99
 
       - alert: GrpcHighErrorRate
         expr: |
@@ -113,7 +113,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "{{ $labels.job }}: more than 5% of gRPC calls fail with server errors"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#grpchigherrorrate
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#grpchigherrorrate
 
       - alert: GoroutineGrowth
         expr: go_goroutines > 5000 and deriv(go_goroutines[30m]) > 0.5
@@ -121,7 +121,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.job }}/{{ $labels.instance }}: goroutines keep growing (possible leak)"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#goroutinegrowth
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#goroutinegrowth
 
       - alert: PgPoolSaturated
         expr: |
@@ -130,7 +130,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.job }}/{{ $labels.instance }}: Postgres pool {{ $labels.pool }} above 90% utilisation"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#pgpoolsaturated
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#pgpoolsaturated
 
       - alert: PgPoolWaiting
         expr: sum by (job, instance, pool) (rate(pgxpool_empty_acquire_total[5m])) > 1
@@ -138,7 +138,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.job }}/{{ $labels.instance }}: requests wait for Postgres connections ({{ $labels.pool }})"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#pgpoolsaturated
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#pgpoolsaturated
 
   - name: infrapilot-workload-identity
     rules:
@@ -150,4 +150,4 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "{{ $labels.job }}/{{ $labels.instance }} {{ $labels.role }} certificate expires in under 6 hours"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#tlscertificateexpiringsoon
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#tlscertificateexpiringsoon

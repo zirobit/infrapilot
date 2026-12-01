@@ -19,7 +19,7 @@ tests:
           - exp_labels: {severity: warning, job: stream-processor, topic: check.results.v1, partition: "0"}
             exp_annotations:
               summary: "Stream processor partition has remained paused"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/stream-processor.md#streamprocessorpartitionpaused
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/stream-processor.md#streamprocessorpartitionpaused
       - eval_time: 9m
         alertname: StreamProcessorConsumerLag
         exp_alerts: []
@@ -29,4 +29,4 @@ tests:
           - exp_labels: {severity: warning, job: stream-processor, topic: check.results.v1, partition: "0"}
             exp_annotations:
               summary: "Stream processor partition is more than 1,000 records behind"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/stream-processor.md#streamprocessorconsumerlag
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/stream-processor.md#streamprocessorconsumerlag

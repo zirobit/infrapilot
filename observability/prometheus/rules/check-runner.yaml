@@ -8,11 +8,11 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "Check scheduling p95 drift exceeds five seconds"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/check-runner.md#checkrunnerschedulingdrift
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/check-runner.md#checkrunnerschedulingdrift
       - alert: CheckRunnerOutboxBacklog
         expr: checkrunner_outbox_oldest_seconds{job="check-runner"} > 300
         for: 5m
         labels: {severity: warning}
         annotations:
           summary: "Committed check results have waited over five minutes for publication"
-          runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/check-runner.md#checkrunneroutboxbacklog
+          runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/check-runner.md#checkrunneroutboxbacklog

@@ -17,4 +17,4 @@ tests:
           - exp_labels: {severity: warning, job: check-runner}
             exp_annotations:
               summary: "Committed check results have waited over five minutes for publication"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/check-runner.md#checkrunneroutboxbacklog
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/check-runner.md#checkrunneroutboxbacklog

@@ -20,14 +20,14 @@ tests:
           - exp_labels: { severity: critical, job: api, instance: api-0 }
             exp_annotations:
               summary: "api/api-0 has reported not-ready for 5 minutes"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#servicenotready
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#servicenotready
       - eval_time: 10m
         alertname: DependencyCheckFailing
         exp_alerts:
           - exp_labels: { severity: warning, job: api, instance: api-0, check: postgres }
             exp_annotations:
               summary: "Dependency check postgres failing on api/api-0"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#dependencycheckfailing
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#dependencycheckfailing
 
   - name: a service that stops pushing is detected
     interval: 1m
@@ -46,7 +46,7 @@ tests:
           - exp_labels: { severity: critical, job: api }
             exp_annotations:
               summary: "api stopped pushing telemetry"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#servicetelemetryabsent
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#servicetelemetryabsent
 
       - eval_time: 80m
         alertname: ServiceTelemetryAbsent
@@ -54,7 +54,7 @@ tests:
           - exp_labels: { severity: critical, job: api }
             exp_annotations:
               summary: "api stopped pushing telemetry"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#servicetelemetryabsent
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#servicetelemetryabsent
       - eval_time: 95m
         alertname: ServiceTelemetryAbsent
         exp_alerts: []
@@ -79,14 +79,14 @@ tests:
           - exp_labels: { severity: critical, slo: availability, job: api }
             exp_annotations:
               summary: "api is burning its 99.9 % availability budget 14x too fast"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#httperrorbudgetburn
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#httperrorbudgetburn
       - eval_time: 15m
         alertname: HttpHighErrorRate
         exp_alerts:
           - exp_labels: { severity: critical, job: api }
             exp_annotations:
               summary: "api: more than 5% of HTTP responses are 5xx"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#httphigherrorrate
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#httphigherrorrate
 
   - name: scrape-down alert only covers InfraPilot targets
     interval: 1m
@@ -102,7 +102,7 @@ tests:
           - exp_labels: { severity: critical, job: conformance, instance: "192.0.2.10:8081", app_kubernetes_io_part_of: infrapilot }
             exp_annotations:
               summary: "Scrape target conformance/192.0.2.10:8081 is down"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#servicetargetdown
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#servicetargetdown
 
   - name: a terminated pod's last not-ready sample does not alert
     interval: 1m
@@ -129,4 +129,4 @@ tests:
           - exp_labels: { severity: critical, job: control-plane, instance: cp-0, role: server, name: grpc }
             exp_annotations:
               summary: "control-plane/cp-0 server certificate expires in under 6 hours"
-              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#tlscertificateexpiringsoon
+              runbook_url: https://github.com/zirobit/infrapilot/blob/main/docs/runbooks/platform.md#tlscertificateexpiringsoon
