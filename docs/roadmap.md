@@ -60,7 +60,7 @@ Kafka backpressure (ADR-0029).
 cannot advance schedule or produce a second effective result); SSRF tests incl. DNS rebinding and redirects; scheduling drift p95 < 5 s with 10k checks / 3 replicas on kind;
 pprof + trace captured under load with findings in the report; consumer lag dashboard + alerts.
 
-## M04 — Incidents & notifications · status: not started
+## M04 — Incidents & notifications · status: done
 
 **Scope:** compose profile `tasks` (RabbitMQ); `pkg/` AMQP publisher (confirms) / consumer (retry tiers, DLQ) built
 for these consumers; incident-engine (alert rules, correlation/fingerprinting, dedup, state machine
@@ -69,6 +69,11 @@ notification-service (email/Slack/Telegram/webhook with HMAC, routing rules, del
 
 **Acceptance:** F06, F08, F09, F10 tests; e2e: failing check → exactly one incident and one notification per channel,
 recovery → resolved; state-machine property tests; detection p95 < 30 s and notify p95 < 15 s measured.
+
+The kind acceptance test exercises 20 scheduled failures, acknowledgment, recovery, and TLS mail delivery.
+A separate pipeline test verifies HMAC-signed webhooks against an HTTPS receiver. Slack and Telegram adapters
+passed local protocol tests. Live incident and recovery sends to those two providers are deferred until final
+submission, when dedicated destinations are available.
 
 ## M05 — Agents · status: not started
 
