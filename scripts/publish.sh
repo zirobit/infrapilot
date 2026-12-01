@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Publish a finished milestone to GitHub. The ONLY sanctioned way to push in this repo.
-# Usage: scripts/publish.sh MXX [--repair] or scripts/publish.sh M04 --repair.2
+# Usage: scripts/publish.sh MXX [--repair] or scripts/publish.sh M04 --repair.{2,3}
 set -euo pipefail
 
 ms="${1:-}"
 
 fail() { echo "publish: $*" >&2; exit 1; }
 
-usage="usage: scripts/publish.sh MXX [--repair] or scripts/publish.sh M04 --repair.2"
+usage="usage: scripts/publish.sh MXX [--repair] or scripts/publish.sh M04 --repair.2|--repair.3"
 [[ "$ms" =~ ^M[0-9]{2}$ ]] || fail "$usage"
 repair_number=0
 [[ $# -le 2 ]] || fail "$usage"
 case "${2-}" in
   "") ;;
   --repair) repair_number=1 ;;
-  --repair.2) [[ "$ms" == M04 ]] || fail "$usage"; repair_number=2 ;;
+  --repair.2|--repair.3) [[ "$ms" == M04 ]] || fail "$usage"; repair_number="${2#--repair.}" ;;
   *) fail "$usage" ;;
 esac
 cd "$(git rev-parse --show-toplevel)"
@@ -67,7 +67,7 @@ grep -Eq "^## ${ms} .*status: done" docs/roadmap.md || fail "${ms} is not marked
 # Every repair must fast-forward the previous published milestone tag.
 if (( repair_number )); then
   predecessor="$base_tag"
-  if (( repair_number == 2 )); then predecessor="$base_tag-repair.1"; fi
+  if (( repair_number > 1 )); then predecessor="$base_tag-repair.$((repair_number - 1))"; fi
   tag="${base_tag}-repair.${repair_number}"
   tag_message="InfraPilot ${ms} repair ${repair_number}"
   predecessor_ref="refs/tags/$predecessor"

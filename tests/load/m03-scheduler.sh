@@ -50,14 +50,27 @@ FROM checks WHERE organization_id IN
 SQL
     ;;
   results)
-    "${psql[@]}" <<'SQL'
-COPY (
+    query="COPY (
     SELECT c.id,encode(o.payload,'hex') FROM checks c JOIN check_result_outbox o
         ON o.routing_key=c.organization_id::text || '/' || c.id::text
     WHERE c.organization_id IN
         (SELECT md5('m03-load-org-' || n)::uuid FROM generate_series(1,100) AS n)
-) TO STDOUT WITH (FORMAT CSV);
-SQL
+) TO STDOUT WITH (FORMAT CSV)"
+    # Validate the entire exec stream before exposing CSV to the measurement.
+    # Only the read-only export is retried. Probe timestamps are stored in the outbox.
+    archive=$(mktemp)
+    trap 'rm -f "$archive"' EXIT
+    for attempt in 1 2 3; do
+      # shellcheck disable=SC2016 # The pod's shell receives the SQL as its first argument.
+      if kubectl --context "$context" -n "$namespace" --request-timeout=60s exec statefulset/postgres -- \
+          sh -ec 'set -o pipefail; psql -X -v ON_ERROR_STOP=1 -qAt -U postgres -d checkrunner -c "$1" | gzip -c' \
+          sh "$query" >"$archive" && gzip -t "$archive"; then
+        gzip -dc "$archive"
+        exit 0
+      fi
+      echo "Incomplete scheduler result export (attempt $attempt of 3)" >&2
+    done
+    exit 1
     ;;
   cleanup)
     "${psql[@]}" <<'SQL'
