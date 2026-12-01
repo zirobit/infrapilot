@@ -95,8 +95,8 @@ else
 fi
 
 # 5. Full verification
-make verify || fail "make verify failed"
 make audit-dependencies || fail "dependency image audit failed"
+make verify || fail "make verify failed"
 
 # 6. Tag and push (never force)
 if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
