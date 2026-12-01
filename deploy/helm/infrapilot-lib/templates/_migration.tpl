@@ -98,9 +98,15 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- with $v.migration.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
+        {{- with $v.migration.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
 {{- end }}
 {{- end -}}

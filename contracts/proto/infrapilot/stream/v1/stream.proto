@@ -54,4 +54,5 @@ message ThresholdSignal {
   uint64 threshold_version = 8;
   string threshold_kind = 9;
   bool threshold_removed = 10;
+  uint64 binding_version = 11;
 }

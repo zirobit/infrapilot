@@ -25,7 +25,7 @@ func ensureReaderRole(ctx context.Context, pool *postgres.Pool) error {
             has_table_privilege(current_user, tbl, 'SELECT')
             AND NOT has_table_privilege(current_user, tbl, 'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
         ), false) AND NOT has_table_privilege(current_user, 'signals_outbox', 'SELECT,INSERT,UPDATE,DELETE')
-        FROM unnest(ARRAY['check_results','metrics','check_rollups','metric_rollups']) AS tbl`).Scan(&valid)
+        FROM unnest(ARRAY['check_results','metrics','check_rollups','check_resource_rollups','metric_rollups']) AS tbl`).Scan(&valid)
 		if queryErr != nil {
 			return queryErr
 		}

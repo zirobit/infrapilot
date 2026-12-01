@@ -135,6 +135,8 @@ serviceMonitor:
   port: admin
   labels: {}
 migration:
+  extraVolumes: []
+  extraVolumeMounts: []
   enabled: false
   # Egress for the migration job (its own NetworkPolicy; DNS is always allowed). Typically the DB only.
   egress: []
@@ -175,6 +177,8 @@ tls:
 #     activeDeadlineSeconds: 3300
 cronJobs: []
 cronJobDefaults:
+  extraVolumes: []
+  extraVolumeMounts: []
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 1

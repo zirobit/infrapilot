@@ -3,17 +3,59 @@
 package service_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
+
+	"github.com/bytepharaoh/infrapilot/pkg/postgres"
 
 	"github.com/bytepharaoh/infrapilot/services/control-plane/internal/domain"
 	"github.com/bytepharaoh/infrapilot/services/control-plane/internal/service"
 )
+
+func TestResolveActorHonorsDeadlineWhilePoolIsBusy_Integration(t *testing.T) {
+	e := newEnv(t)
+	pool, err := postgres.Open(t.Context(), postgres.Config{URL: e.db.AppURL, MaxConns: 1})
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	svc, err := service.New(pool)
+	require.NoError(t, err)
+	hold, release := context.WithTimeout(t.Context(), 5*time.Second)
+	acquired, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- pool.WithSystemTx(hold, func(ctx context.Context, _ pgx.Tx) error {
+			close(acquired)
+			<-ctx.Done()
+			return ctx.Err()
+		})
+	}()
+	defer func() {
+		release()
+		require.ErrorIs(t, <-done, context.Canceled)
+	}()
+	select {
+	case <-acquired:
+	case <-hold.Done():
+		t.Fatal("test connection was not acquired")
+	}
+	p := service.Principal{Kind: domain.ActorUser, Subject: "concurrent-login"}
+	short, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err = svc.ResolveActor(short, p)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Less(t, time.Since(start), 2*time.Second)
+	release()
+	a, err := svc.ResolveActor(t.Context(), p)
+	require.NoError(t, err, "an independent caller can finish the shared lookup")
+	require.NotEqual(t, uuid.Nil, a.ID)
+}
 
 func TestOrganizationLifecycle_Integration(t *testing.T) {
 	e := newEnv(t)
@@ -324,6 +366,28 @@ func TestSecurityRegressions_Integration(t *testing.T) {
 		d, err := e.svc.CheckPermission(ctx, alice, orgA, domain.PermResourceRead, projA)
 		require.NoError(t, err)
 		require.False(t, d.Allowed, "deleted projects grant nothing")
+	})
+
+	t.Run("profiles from an earlier release require a gateway attestation for invitations", func(t *testing.T) {
+		id := uuid.New()
+		require.NoError(t, e.db.App.WithSystemTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO users (id,subject,email,email_verified,display_name)
+				VALUES ($1,'pre-upgrade','existing@example.com',true,'Existing user')`, id)
+			return err
+		}))
+		_, err := e.svc.AddMember(ctx, alice, orgA, "existing@example.com", domain.RoleViewer)
+		require.ErrorIs(t, err, domain.ErrNotFound)
+		p := service.Principal{Kind: domain.ActorUser, Subject: "pre-upgrade", Email: "existing@example.com", EmailVerified: true}
+		actor, err := e.svc.ResolveDelegatedActor(ctx, p)
+		require.NoError(t, err)
+		require.Equal(t, id, actor.ID)
+		_, err = e.svc.AddMember(ctx, alice, orgA, p.Email, domain.RoleViewer)
+		require.ErrorIs(t, err, domain.ErrNotFound)
+		actor, err = e.svc.ResolveActor(ctx, p)
+		require.NoError(t, err)
+		member, err := e.svc.AddMember(ctx, alice, orgA, p.Email, domain.RoleViewer)
+		require.NoError(t, err)
+		require.Equal(t, actor.ID, member.UserID)
 	})
 
 	t.Run("only verified e-mail addresses can be added", func(t *testing.T) {

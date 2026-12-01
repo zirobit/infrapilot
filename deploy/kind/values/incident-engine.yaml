@@ -15,6 +15,8 @@ networkPolicy:
     rules:
       - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: control-plane}}}]
         ports: [{port: 9090, protocol: TCP}]
+      - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: check-runner}}}]
+        ports: [{port: 9090, protocol: TCP}]
       - to:
           - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: infrapilot-deps}}
             podSelector: {matchLabels: {app: postgres}}

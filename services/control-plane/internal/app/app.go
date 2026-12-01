@@ -32,16 +32,16 @@ import (
 
 // Options is the resolved configuration of one process.
 type Options struct {
-	Common                                              config.Common
-	LogConfig                                           log.Config
-	Logger                                              *slog.Logger
-	DatabaseURL, MigrationDatabaseURL, BatchDatabaseURL string
-	DBMaxConns                                          int32
-	EdgeIdentities                                      []string
-	IngestionIdentities                                 []string
-	DelegatedReaders, PermissionCheckers                []string
-	Kafka                                               kafka.Config
-	KafkaDeploymentID                                   string
+	Common                                                 config.Common
+	LogConfig                                              log.Config
+	Logger                                                 *slog.Logger
+	DatabaseURL, MigrationDatabaseURL, BatchDatabaseURL    string
+	DBMaxConns                                             int32
+	EdgeIdentities                                         []string
+	IngestionIdentities                                    []string
+	LifecycleReaders, DelegatedReaders, PermissionCheckers []string
+	Kafka                                                  kafka.Config
+	KafkaDeploymentID                                      string
 }
 
 func setupTelemetry(ctx context.Context, o *Options) (*telemetry.Provider, error) {
@@ -129,7 +129,7 @@ func Serve(ctx context.Context, o Options) (err error) {
 		MaxConcurrentStreams: c.GRPC.MaxConcurrentStreams,
 		TLSCertFile:          c.GRPC.TLSCertFile, TLSKeyFile: c.GRPC.TLSKeyFile, TLSClientCAFile: c.GRPC.TLSClientCAFile,
 	}, grpcserver.WithLogger(logger), grpcserver.WithTracerProvider(tel.TracerProvider()), grpcserver.WithMeterProvider(tel.MeterProvider()),
-		grpcserver.WithPeerPolicy(grpcserver.PeerPolicy{Rules: cpgrpc.PeerRules(o.EdgeIdentities, o.IngestionIdentities, o.DelegatedReaders, o.PermissionCheckers), InsecureIdentity: insecureIdentity}),
+		grpcserver.WithPeerPolicy(grpcserver.PeerPolicy{Rules: cpgrpc.PeerRules(o.EdgeIdentities, o.IngestionIdentities, o.DelegatedReaders, o.PermissionCheckers, o.LifecycleReaders...), InsecureIdentity: insecureIdentity}),
 		grpcserver.WithUnaryInterceptors(cpgrpc.PrincipalInterceptor(svc, o.EdgeIdentities, logger, slices.Concat(o.DelegatedReaders, o.PermissionCheckers)...)))
 	if err != nil {
 		return err

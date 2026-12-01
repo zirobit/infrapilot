@@ -12,6 +12,7 @@ env:
     valueFrom: {secretKeyRef: {name: check-runner-db, key: app-url}}
   - name: BATCH_DATABASE_URL
     valueFrom: {secretKeyRef: {name: check-runner-db, key: batch-url}}
+  - {name: INCIDENT_IDENTITIES, value: "spiffe://infrapilot.local/ns/infrapilot/sa/incident-engine"}
   - {name: EDGE_IDENTITIES, value: "spiffe://infrapilot.local/ns/infrapilot/sa/api-gateway"}
   - {name: CONTROL_PLANE_TARGET, value: "dns:///control-plane-grpc.infrapilot.svc:9090"}
   - {name: CONTROL_PLANE_SERVER_NAME, value: "control-plane-grpc.infrapilot.svc"}
@@ -24,6 +25,7 @@ env:
   - {name: TENANT_CONCURRENCY, value: "8"}
 networkPolicy:
   ingress:
+    - podSelector: {matchLabels: {app.kubernetes.io/name: incident-engine}}
     - podSelector: {matchLabels: {app.kubernetes.io/name: api-gateway}}
   egress:
     rules: []

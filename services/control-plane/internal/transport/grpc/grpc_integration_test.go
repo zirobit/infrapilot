@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -25,6 +26,7 @@ import (
 	"github.com/bytepharaoh/infrapilot/pkg/grpcclient"
 	"github.com/bytepharaoh/infrapilot/pkg/grpcmeta"
 	"github.com/bytepharaoh/infrapilot/pkg/grpcserver"
+	"github.com/bytepharaoh/infrapilot/pkg/postgres"
 	"github.com/bytepharaoh/infrapilot/pkg/testutil/certtest"
 	"github.com/bytepharaoh/infrapilot/pkg/testutil/pgtest"
 	"github.com/bytepharaoh/infrapilot/services/control-plane/internal/service"
@@ -42,13 +44,14 @@ func TestMain(m *testing.M) {
 var (
 	gatewayID   = certtest.SPIFFE("infrapilot", "api-gateway")
 	workerID    = certtest.SPIFFE("infrapilot", "check-runner")
+	checkerID   = certtest.SPIFFE("infrapilot", "notification-service")
 	ingestionID = certtest.SPIFFE("infrapilot", "telemetry-ingestion")
 	serverID    = certtest.SPIFFE("infrapilot", "control-plane")
 )
 
 type harness struct {
-	db                         *testdb.DB
-	gateway, worker, ingestion *grpc.ClientConn
+	db                                  *testdb.DB
+	gateway, worker, ingestion, checker *grpc.ClientConn
 }
 
 func start(t *testing.T, opts ...pgtest.Option) *harness {
@@ -63,8 +66,8 @@ func start(t *testing.T, opts ...pgtest.Option) *harness {
 		Addr: "127.0.0.1:0", MaxRecvMsgBytes: 1 << 20, ConnectionTimeout: 5 * time.Second, KeepaliveTime: 30 * time.Second,
 		KeepaliveTimeout: 10 * time.Second, MaxConcurrentStreams: 64,
 		TLSCertFile: srvCert.Cert, TLSKeyFile: srvCert.Key, TLSClientCAFile: ca.File,
-	}, grpcserver.WithPeerPolicy(grpcserver.PeerPolicy{Rules: cpgrpc.PeerRules([]string{gatewayID}, []string{ingestionID}, nil, nil)}),
-		grpcserver.WithUnaryInterceptors(cpgrpc.PrincipalInterceptor(svc, []string{gatewayID}, logger)))
+	}, grpcserver.WithPeerPolicy(grpcserver.PeerPolicy{Rules: cpgrpc.PeerRules([]string{gatewayID}, []string{ingestionID}, nil, []string{checkerID}, workerID)}),
+		grpcserver.WithUnaryInterceptors(cpgrpc.PrincipalInterceptor(svc, []string{gatewayID}, logger, checkerID)))
 	require.NoError(t, err)
 	cpgrpc.NewServer(svc, logger).Register(srv.Registrar())
 	srv.SetServing(true)
@@ -84,7 +87,7 @@ func start(t *testing.T, opts ...pgtest.Option) *harness {
 	}
 	return &harness{
 		db: d, gateway: dial("gateway", gatewayID), worker: dial("worker", workerID),
-		ingestion: dial("ingestion", ingestionID),
+		ingestion: dial("ingestion", ingestionID), checker: dial("checker", checkerID),
 	}
 }
 
@@ -104,6 +107,29 @@ func TestGRPC_EndToEnd_Integration(t *testing.T) {
 	org, err := orgs.CreateOrganization(ctx, &cpv1.CreateOrganizationRequest{Name: "Acme"})
 	require.NoError(t, err)
 	orgID := org.GetOrganization().GetId()
+
+	t.Run("delegated authorization reads subjects without syncing profiles", func(t *testing.T) {
+		authz := cpv1.NewAuthorizationServiceClient(h.checker)
+		req := &cpv1.CheckPermissionRequest{OrganizationId: orgID, Permission: cpv1.Permission_PERMISSION_ORG_READ}
+		claims, err := proto.Marshal(&cpv1.Principal{Kind: cpv1.PrincipalKind_PRINCIPAL_KIND_USER, Subject: "alice"})
+		require.NoError(t, err)
+		decision, err := authz.CheckPermission(metadata.AppendToOutgoingContext(t.Context(), grpcmeta.Principal, string(claims)), req)
+		require.NoError(t, err)
+		require.True(t, decision.GetAllowed())
+		_, err = authz.CheckPermission(asUser(t.Context(), t, "unregistered-user"), req)
+		require.Equal(t, codes.Unauthenticated, status.Code(err))
+		require.NoError(t, h.db.App.WithSystemTx(t.Context(), func(ctx context.Context, tx pgx.Tx) error {
+			var email string
+			var registered bool
+			err := tx.QueryRow(ctx, `SELECT email, EXISTS (SELECT 1 FROM users WHERE subject='unregistered-user')
+				FROM users WHERE subject='alice'`).Scan(&email, &registered)
+			if err == nil {
+				require.Equal(t, "alice@example.com", email)
+				require.False(t, registered)
+			}
+			return err
+		}, postgres.ReadOnly()))
+	})
 
 	t.Run("validation errors carry field violations", func(t *testing.T) {
 		_, err := projects.CreateProject(ctx, &cpv1.CreateProjectRequest{OrganizationId: orgID, Name: "", Slug: "Bad Slug"})
@@ -231,6 +257,28 @@ func TestIngestionAuthorization_Integration(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, org, got.GetOrganizationId())
 	require.Equal(t, project, got.GetProjectId())
+
+	t.Run("authoritative lifecycle discloses only effective state to its workloads", func(t *testing.T) {
+		req := &cpv1.GetResourceLifecycleRequest{OrganizationId: org, ProjectId: project, ResourceId: resource}
+		rpc := cpv1.NewResourceLifecycleServiceClient(h.worker)
+		live, e := rpc.GetResourceLifecycle(t.Context(), req)
+		require.NoError(t, e)
+		require.Equal(t, cpv1.ResourceStateStatus_RESOURCE_STATE_STATUS_ACTIVE, live.GetStatus())
+		_, e = cpv1.NewResourceLifecycleServiceClient(h.gateway).GetResourceLifecycle(owner, req)
+		require.Equal(t, codes.PermissionDenied, status.Code(e))
+		req.ResourceId = foreignResource
+		missing, e := rpc.GetResourceLifecycle(t.Context(), req)
+		require.NoError(t, e)
+		require.Equal(t, cpv1.ResourceStateStatus_RESOURCE_STATE_STATUS_PURGED, missing.GetStatus())
+		retiredProject := createProject(owner, org, "retired-inventory")
+		req.ResourceId = createResource(owner, org, retiredProject, "retired")
+		req.ProjectId = retiredProject
+		_, e = projects.DeleteProject(owner, &cpv1.DeleteProjectRequest{OrganizationId: org, ProjectId: retiredProject})
+		require.NoError(t, e)
+		inactive, e := rpc.GetResourceLifecycle(t.Context(), req)
+		require.NoError(t, e)
+		require.Equal(t, cpv1.ResourceStateStatus_RESOURCE_STATE_STATUS_INACTIVE, inactive.GetStatus())
+	})
 
 	readKey := createKey(project, "Read", cpv1.ApiKeyScope_API_KEY_SCOPE_READ)
 	deletedResource := createResource(owner, org, project, "retired")

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -107,6 +108,9 @@ type Pool struct {
 	pool      *pgxpool.Pool
 	log       *slog.Logger
 	cfg       Config
+	roleName  string
+	database  string
+	superuser bool
 	bypassRLS bool
 	metrics   metric.Registration
 	closeOnce sync.Once
@@ -174,7 +178,8 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Pool, error) {
 	p := &Pool{pool: pool, log: o.log, cfg: cfg}
 	pingCtx, cancel := context.WithTimeout(ctx, cfg.ConnectTimeout)
 	defer cancel()
-	if err := pool.QueryRow(pingCtx, `SELECT rolbypassrls OR rolsuper FROM pg_roles WHERE rolname = current_user`).Scan(&p.bypassRLS); err != nil {
+	if err := pool.QueryRow(pingCtx, `SELECT rolname, current_database(), rolsuper, rolbypassrls OR rolsuper
+		FROM pg_roles WHERE rolname = current_user`).Scan(&p.roleName, &p.database, &p.superuser, &p.bypassRLS); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("postgres: ping: %w", err)
 	}
@@ -214,6 +219,23 @@ func millis(d time.Duration) string {
 
 // BypassesRLS reports whether the pool's role ignores row-level security (`_batch` roles).
 func (p *Pool) BypassesRLS() bool { return p.bypassRLS }
+
+// IsAppRole identifies the service's RLS-enforced runtime role provisioned under ADR-0018.
+func (p *Pool) IsAppRole() bool { return !p.bypassRLS && strings.HasSuffix(p.roleName, "_app") }
+
+// IsBatchRole identifies a maintenance role with explicit BYPASSRLS and no superuser privilege.
+func (p *Pool) IsBatchRole() bool {
+	return p.bypassRLS && !p.superuser && strings.HasSuffix(p.roleName, "_batch")
+}
+
+// CheckRuntimeRoles verifies that both live connections use the service's matching app and batch roles.
+func CheckRuntimeRoles(tenant, batch *Pool) error {
+	if !tenant.IsAppRole() || !batch.IsBatchRole() || tenant.database != batch.database ||
+		strings.TrimSuffix(tenant.roleName, "_app") != strings.TrimSuffix(batch.roleName, "_batch") {
+		return errors.New("postgres: expected matching application and batch roles for the same database")
+	}
+	return nil
+}
 
 // Stat exposes pool statistics.
 func (p *Pool) Stat() *pgxpool.Stat { return p.pool.Stat() }

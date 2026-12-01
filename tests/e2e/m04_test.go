@@ -174,4 +174,30 @@ func TestE2E_M04(t *testing.T) {
 	t.Logf("kind: %d scheduled failures, %d resolved incidents, %d TLS SMTP deliveries; p95 detection=%s notification=%s", samples, samples, len(mail), detect, notify)
 	require.Less(t, detect, 30*time.Second)
 	require.Less(t, notify, 15*time.Second)
+
+	t.Run("owner retires two failing checks on a live resource", func(t *testing.T) {
+		spec["target"] = "failure.invalid"
+		for _, id := range checks[:2] {
+			create(http.MethodPut, base+"/checks/"+id, spec, 200)
+		}
+		byCheck := map[string]incidentEntry{}
+		require.Eventually(t, func() bool {
+			for _, entry := range readIncidents() {
+				byCheck[entry.Check] = entry
+			}
+			return byCheck[checks[0]].State == "reopened" && byCheck[checks[1]].State == "reopened"
+		}, 90*time.Second, time.Second)
+		disabled, deleted := byCheck[checks[0]], byCheck[checks[1]]
+		spec["enabled"] = false
+		create(http.MethodPut, base+"/checks/"+disabled.Check, spec, 200)
+		create(http.MethodDelete, base+"/checks/"+deleted.Check, nil, 204)
+		require.Eventually(t, func() bool {
+			for _, entry := range readIncidents() {
+				byCheck[entry.Check] = entry
+			}
+			return byCheck[disabled.Check].State == "resolved" && byCheck[disabled.Check].Revision == disabled.Revision+1 &&
+				byCheck[deleted.Check].State == "resolved" && byCheck[deleted.Check].Revision == deleted.Revision+1
+		}, 30*time.Second, time.Second)
+	})
+
 }

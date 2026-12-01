@@ -33,6 +33,21 @@ type Check struct {
 	LeaseEpoch       int64
 	LastOutcome      pgtype.Int2
 	LastObservedAt   *time.Time
+	BindingVersion   int64
+}
+
+type CheckBindingOutbox struct {
+	Sequence       int64
+	Nonce          uuid.UUID
+	OrganizationID uuid.UUID
+	ProjectID      uuid.UUID
+	ResourceID     uuid.UUID
+	CheckID        uuid.UUID
+	BindingVersion int64
+	Active         bool
+	Deleted        bool
+	CapturedAt     time.Time
+	TraceParent    string
 }
 
 type CheckIdempotency struct {

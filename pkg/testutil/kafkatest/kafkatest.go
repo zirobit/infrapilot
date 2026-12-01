@@ -17,7 +17,7 @@ import (
 	"github.com/bytepharaoh/infrapilot/pkg/kafka"
 )
 
-const image = "apache/kafka:4.3.2@sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7"
+const image = "localhost/infrapilot-deps/kafka:4.4.0-r1"
 
 // Topic describes a topic created for an integration test.
 type Topic struct {

@@ -39,12 +39,14 @@ func decode(rec *kgo.Record) (*events.Envelope, store.Rule, time.Time, bool, err
 	var project, resource, check, subject string
 	var scheduled *timestamppb.Timestamp
 	var firing bool
+	var binding uint64
 	switch rec.Topic {
 	case "check.results.v1":
 		var p checks.CheckResult
 		if env.GetProducer() != "check-runner" || env.GetEventType() != "checks.result.observed" || envelope.Unpack(&env, &p) != nil || (p.GetOutcome() != checks.CheckOutcome_CHECK_OUTCOME_FAILURE && p.GetOutcome() != checks.CheckOutcome_CHECK_OUTCOME_SUCCESS) {
 			return nil, rule, zero, false, errInvalid
 		}
+		binding = p.GetBindingVersion()
 		project, resource, check, subject = p.GetProjectId(), p.GetResourceId(), p.GetCheckId(), p.GetCheckId()
 		scheduled, firing, rule.Kind = p.GetScheduledAt(), p.GetOutcome() == checks.CheckOutcome_CHECK_OUTCOME_FAILURE, "availability"
 	case "signals.v1":
@@ -52,11 +54,17 @@ func decode(rec *kgo.Record) (*events.Envelope, store.Rule, time.Time, bool, err
 		if env.GetProducer() != "stream-processor" || env.GetEventType() != "checks.threshold.changed" || envelope.Unpack(&env, &p) != nil || (p.GetThresholdKind() != "duration_ms" && p.GetThresholdKind() != "tls_days_remaining") {
 			return nil, rule, zero, false, errInvalid
 		}
+		binding = p.GetBindingVersion()
 		project, resource, check, subject = p.GetProjectId(), p.GetResourceId(), p.GetCheckId(), p.GetResourceId()
 		scheduled, firing, rule.Kind = p.GetScheduledAt(), p.GetFiring() && !p.GetThresholdRemoved(), p.GetThresholdKind()
 	default:
 		return nil, rule, zero, false, errInvalid
 	}
+	if binding > 1<<63-1 {
+		return nil, rule, zero, false, errInvalid
+	}
+	// #nosec G115 -- checked against MaxInt64 above.
+	rule.BindingVersion = int64(max(binding, 1))
 	if scheduled.CheckValid() != nil || env.GetSubjectId() != subject || string(rec.Key) != env.GetOrganizationId()+"/"+subject {
 		return nil, rule, zero, false, errInvalid
 	}
@@ -75,7 +83,7 @@ func decode(rec *kgo.Record) (*events.Envelope, store.Rule, time.Time, bool, err
 
 // Consume joins a group with manual commits. Rejoining after a transient error replays from the durable offset.
 func Consume(ctx context.Context, cfg kafka.Config, db store.Store) error {
-	c, err := kafka.NewClient(cfg, kgo.ConsumerGroup("incident-engine-v1"), kgo.ConsumeTopics("check.results.v1", "signals.v1", "resource.state.v1"), kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll())
+	c, err := kafka.NewClient(cfg, kgo.ConsumerGroup("incident-engine-v1"), kgo.ConsumeTopics("check.results.v1", "signals.v1", "resource.state.v1", "checks.lifecycle.v1"), kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll())
 	if err != nil {
 		return err
 	}
@@ -107,6 +115,12 @@ func Consume(ctx context.Context, cfg kafka.Config, db store.Store) error {
 }
 
 func process(ctx context.Context, c *kgo.Client, db store.Store, rec *kgo.Record) error {
+	if rec.Topic == "checks.lifecycle.v1" {
+		env, change, e := checkLifecycle(rec)
+		if e == nil {
+			return db.ApplyCheck(envelope.ContextWithTrace(ctx, env), change)
+		}
+	}
 	if rec.Topic == "resource.state.v1" {
 		env, change, e := resource(rec)
 		if e == nil {
@@ -143,16 +157,9 @@ func resource(rec *kgo.Record) (*events.Envelope, store.ResourceChange, error) {
 	var env events.Envelope
 	var state cp.ResourceStateChanged
 	var change store.ResourceChange
-	body := rec.Value
-	if body == nil {
-		for _, h := range rec.Headers {
-			if h.Key == "infrapilot-envelope" {
-				if body != nil {
-					return nil, change, errInvalid
-				}
-				body = h.Value
-			}
-		}
+	body, ok := lifecycleBody(rec)
+	if !ok {
+		return nil, change, errInvalid
 	}
 	if proto.Unmarshal(body, &env) != nil || envelope.Validate(&env) != nil || env.GetOccurredAt().CheckValid() != nil || env.GetProducer() != "control-plane" || env.GetEventType() != "controlplane.resource.changed" || env.GetSchemaVersion() != 1 || envelope.Unpack(&env, &state) != nil || state.GetRevision() == 0 || state.GetRevision() > 1<<63-1 {
 		return nil, change, errInvalid
@@ -178,4 +185,53 @@ func resource(rec *kgo.Record) (*events.Envelope, store.ResourceChange, error) {
 	// #nosec G115 -- protobuf resource revisions are bounded above by MaxInt64.
 	change = store.ResourceChange{Org: org, Project: proj, Resource: res, Active: active, Revision: int64(state.GetRevision()), At: env.GetOccurredAt().AsTime(), EventID: env.GetEventId()}
 	return &env, change, nil
+}
+
+func checkLifecycle(rec *kgo.Record) (*events.Envelope, store.CheckChange, error) {
+	var env events.Envelope
+	var state checks.CheckLifecycle
+	var change store.CheckChange
+	body, ok := lifecycleBody(rec)
+	if !ok || proto.Unmarshal(body, &env) != nil || envelope.Validate(&env) != nil || env.GetOccurredAt().CheckValid() != nil || env.GetSchemaVersion() != 1 || env.GetEventType() != "checks.lifecycle.changed" || env.GetProducer() != "check-runner" || envelope.Unpack(&env, &state) != nil || state.GetBindingVersion() == 0 || state.GetBindingVersion() >= 1<<63 {
+		return nil, change, errInvalid
+	}
+	for _, item := range []struct {
+		raw string
+		id  *uuid.UUID
+	}{{env.GetOrganizationId(), &change.Org}, {state.GetProjectId(), &change.Project}, {state.GetResourceId(), &change.Resource}, {state.GetCheckId(), &change.Check}} {
+		id, err := uuid.Parse(item.raw)
+		if err != nil || id == uuid.Nil || id.String() != item.raw {
+			return nil, change, errInvalid
+		}
+		*item.id = id
+	}
+	if env.GetSubjectId() != change.Check.String() || string(rec.Key) != change.Org.String()+"/"+change.Check.String() {
+		return nil, change, errInvalid
+	}
+	// #nosec G115 -- binding_version was bounded above.
+	change.Version = int64(state.GetBindingVersion())
+	change.Active = state.GetActive()
+	change.Deleted = state.GetDeleted()
+	if (change.Deleted && change.Active) || (rec.Value == nil && !change.Deleted) {
+		return nil, change, errInvalid
+	}
+	change.At = env.GetOccurredAt().AsTime()
+	change.EventID = env.GetEventId()
+	return &env, change, nil
+}
+
+func lifecycleBody(rec *kgo.Record) ([]byte, bool) {
+	if rec.Value != nil {
+		return rec.Value, true
+	}
+	var body []byte
+	for _, h := range rec.Headers {
+		if h.Key == "infrapilot-envelope" {
+			if len(h.Value) == 0 || body != nil {
+				return nil, false
+			}
+			body = h.Value
+		}
+	}
+	return body, body != nil
 }

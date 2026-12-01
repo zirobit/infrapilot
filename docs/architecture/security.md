@@ -11,6 +11,10 @@
 
 Role/permission matrix, API-key scopes and enforcement points: ADR-0022. Service identities and how the end-user
 principal reaches internal services: ADR-0025. Gateway JWKS/rate-limit/cache behavior: ADR-0026.
+The gateway owns user provisioning and profile updates. Delegated permission and resource reads use an existing
+subject in a read-only transaction. [Delegated principals and database identity](../adr/0038-delegated-principals-and-database-identity.md)
+
+The incident engine and check runner can read a resource's effective lifecycle state from the control plane. Only the incident engine can read the check runner's current lifecycle binding. These internal methods authenticate the workload over mTLS and return the state of one requested organization, project and object. [Incident binding reconciliation](../adr/0039-incident-binding-reconciliation.md)
 
 ## 2. Remote actions (highest-risk feature)
 

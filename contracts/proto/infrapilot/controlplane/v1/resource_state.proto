@@ -18,3 +18,18 @@ message ResourceStateChanged {
   // Positive and strictly increasing for a resource. Gaps are valid.
   uint64 revision = 3;
 }
+
+// ResourceLifecycleService exposes effective inventory state to the incident engine.
+service ResourceLifecycleService {
+  rpc GetResourceLifecycle(GetResourceLifecycleRequest) returns (GetResourceLifecycleResponse);
+}
+
+message GetResourceLifecycleRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  string resource_id = 3;
+}
+
+message GetResourceLifecycleResponse {
+  ResourceStateStatus status = 1;
+}

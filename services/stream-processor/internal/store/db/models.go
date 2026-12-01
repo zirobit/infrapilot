@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type CheckResourceRollup struct {
+	OrganizationID uuid.UUID
+	ProjectID      uuid.UUID
+	ResourceID     uuid.UUID
+	CheckID        uuid.UUID
+	BucketStart    time.Time
+	ResultCount    int64
+	FailureCount   int64
+	DurationSumMs  pgtype.Numeric
+}
+
 type CheckResult struct {
 	OrganizationID uuid.UUID
 	ProjectID      uuid.UUID
@@ -78,4 +89,6 @@ type ThresholdState struct {
 	ScheduledAt    time.Time
 	LeaseEpoch     int64
 	Firing         bool
+	ResourceID     pgtype.UUID
+	BindingVersion int64
 }

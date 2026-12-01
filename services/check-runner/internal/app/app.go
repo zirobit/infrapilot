@@ -31,17 +31,19 @@ import (
 
 // Options contains the resolved runtime dependencies and bounds.
 type Options struct {
-	Common            config.Common
-	ControlPlane      config.GRPCClient
-	Kafka             kafka.Config
-	DatabaseURL       string
-	BatchDatabaseURL  string
-	DBMaxConns        int32
-	Workers           int32
-	TenantConcurrency int32
-	EdgeIdentities    []string
-	DenyCIDRs         []string
-	Logger            *slog.Logger
+	Common             config.Common
+	ControlPlane       config.GRPCClient
+	Kafka              kafka.Config
+	DatabaseURL        string
+	BatchDatabaseURL   string
+	DBMaxConns         int32
+	Workers            int32
+	TenantConcurrency  int32
+	KafkaDeployment    string
+	IncidentIdentities []string
+	EdgeIdentities     []string
+	DenyCIDRs          []string
+	Logger             *slog.Logger
 }
 
 // Serve supervises check scheduling, projection, outbox, and RPC intake in dependency order.
@@ -127,9 +129,18 @@ func Serve(ctx context.Context, o Options) error {
 		return err
 	}
 	projector := projection.New(checks, o.Kafka, client, logger)
-	publisher := worker.Publisher{Store: checks, Client: client, Logger: logger}
+	publisher := worker.Publisher{Publish: func(ctx context.Context) (int, error) { return checks.PublishResults(ctx, client) }, Logger: logger}
+	bindings := worker.Publisher{Publish: func(ctx context.Context) (int, error) { return checks.PublishBindings(ctx, o.Kafka, o.KafkaDeployment) }, Logger: logger}
+	inventory := cpv1.NewResourceLifecycleServiceClient(cp)
+	run.Add(app.Func("check-bindings", bindings.Run, nil), app.Func("resource-retirement", func(ctx context.Context) error {
+		return reconcileResources(ctx, checks, inventory, logger)
+	}, nil))
 	run.Add(app.Func("health", ready.Run, nil), app.Func("resource-projection", projector.Run, nil),
 		app.Func("result-outbox", publisher.Run, nil), app.Func("retention", retention(checks, logger), nil), scheduler)
+	rules := map[string][]string{"/infrapilot.checks.v1.CheckService/*": o.EdgeIdentities}
+	if len(o.IncidentIdentities) > 0 {
+		rules[checksv1.CheckLifecycleService_GetCheckLifecycle_FullMethodName] = o.IncidentIdentities
+	}
 	grpc, err := grpcserver.New(ctx, grpcserver.Config{
 		Addr: c.GRPC.Addr, MaxRecvMsgBytes: c.GRPC.MaxRecvMsgBytes, ConnectionTimeout: c.GRPC.ConnectionTimeout,
 		KeepaliveTime: c.GRPC.KeepaliveTime, KeepaliveTimeout: c.GRPC.KeepaliveTimeout, MaxConnectionAge: c.GRPC.MaxConnectionAge,
@@ -138,14 +149,16 @@ func Serve(ctx context.Context, o Options) error {
 		TLSCertFile:          c.GRPC.TLSCertFile, TLSKeyFile: c.GRPC.TLSKeyFile, TLSClientCAFile: c.GRPC.TLSClientCAFile,
 	}, grpcserver.WithLogger(logger), grpcserver.WithTracerProvider(tel.TracerProvider()), grpcserver.WithMeterProvider(tel.MeterProvider()),
 		grpcserver.WithPeerPolicy(grpcserver.PeerPolicy{
-			Rules: map[string][]string{"/infrapilot.checks.v1.CheckService/*": o.EdgeIdentities}, InsecureIdentity: c.GRPC.InsecurePeerIdentity,
+			Rules: rules, InsecureIdentity: c.GRPC.InsecurePeerIdentity,
 		}))
 	if err != nil {
 		return err
 	}
 	gate.server = grpc
 	cleanup = append(cleanup, grpc.Shutdown)
-	checksv1.RegisterCheckServiceServer(grpc.Registrar(), checkgrpc.New(checks, cp, logger))
+	handler := checkgrpc.New(checks, cp, logger)
+	checksv1.RegisterCheckServiceServer(grpc.Registrar(), handler)
+	checksv1.RegisterCheckLifecycleServiceServer(grpc.Registrar(), handler)
 	admin, err := httpserver.New(ctx, httpserver.Config{Addr: c.Admin.Addr, ReadHeaderTimeout: c.HTTP.ReadHeaderTimeout,
 		ReadTimeout: c.HTTP.ReadTimeout, WriteTimeout: c.Admin.WriteTimeout, IdleTimeout: c.HTTP.IdleTimeout,
 		MaxHeaderBytes: c.HTTP.MaxHeaderBytes}, httpserver.AdminHandler(ready.LivenessHandler(), ready.ReadinessHandler(), tel.MetricsHandler(), c.Admin.Pprof),

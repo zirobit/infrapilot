@@ -12,26 +12,29 @@ import (
 	"github.com/bytepharaoh/infrapilot/pkg/config"
 	"github.com/bytepharaoh/infrapilot/pkg/kafka"
 	"github.com/bytepharaoh/infrapilot/pkg/log"
+	"github.com/bytepharaoh/infrapilot/pkg/postgres"
 	"github.com/bytepharaoh/infrapilot/services/check-runner/internal/app"
 	"github.com/bytepharaoh/infrapilot/services/check-runner/migrations"
 )
 
 type settings struct {
 	config.Common
-	ControlPlane      config.GRPCClient `envPrefix:"CONTROL_PLANE_"`
-	DatabaseURL       string            `env:"DATABASE_URL" envDefault:""`
-	BatchDatabaseURL  string            `env:"BATCH_DATABASE_URL" envDefault:""`
-	MigrationURL      string            `env:"MIGRATION_DATABASE_URL" envDefault:""`
-	MigrateTimeout    time.Duration     `env:"MIGRATE_TIMEOUT" envDefault:"9m"`
-	DBMaxConns        int32             `env:"DB_MAX_CONNS" envDefault:"10"`
-	Workers           int32             `env:"WORKERS" envDefault:"32"`
-	TenantConcurrency int32             `env:"TENANT_CONCURRENCY" envDefault:"8"`
-	EdgeIdentities    []string          `env:"EDGE_IDENTITIES" envSeparator:"," envDefault:""`
-	DenyCIDRs         []string          `env:"PROBE_DENY_CIDRS" envSeparator:"," envDefault:""`
-	Brokers           []string          `env:"KAFKA_BROKERS" envSeparator:"," envDefault:""`
-	KafkaCA           string            `env:"KAFKA_CA_FILE" envDefault:""`
-	KafkaCert         string            `env:"KAFKA_CERT_FILE" envDefault:""`
-	KafkaKey          string            `env:"KAFKA_KEY_FILE" envDefault:""`
+	ControlPlane       config.GRPCClient `envPrefix:"CONTROL_PLANE_"`
+	DatabaseURL        string            `env:"DATABASE_URL" envDefault:""`
+	BatchDatabaseURL   string            `env:"BATCH_DATABASE_URL" envDefault:""`
+	MigrationURL       string            `env:"MIGRATION_DATABASE_URL" envDefault:""`
+	MigrateTimeout     time.Duration     `env:"MIGRATE_TIMEOUT" envDefault:"9m"`
+	DBMaxConns         int32             `env:"DB_MAX_CONNS" envDefault:"10"`
+	Workers            int32             `env:"WORKERS" envDefault:"32"`
+	TenantConcurrency  int32             `env:"TENANT_CONCURRENCY" envDefault:"8"`
+	KafkaDeployment    string            `env:"KAFKA_DEPLOYMENT_ID" envDefault:"infrapilot"`
+	IncidentIdentities []string          `env:"INCIDENT_IDENTITIES" envSeparator:"," envDefault:""`
+	EdgeIdentities     []string          `env:"EDGE_IDENTITIES" envSeparator:"," envDefault:""`
+	DenyCIDRs          []string          `env:"PROBE_DENY_CIDRS" envSeparator:"," envDefault:""`
+	Brokers            []string          `env:"KAFKA_BROKERS" envSeparator:"," envDefault:""`
+	KafkaCA            string            `env:"KAFKA_CA_FILE" envDefault:""`
+	KafkaCert          string            `env:"KAFKA_CERT_FILE" envDefault:""`
+	KafkaKey           string            `env:"KAFKA_KEY_FILE" envDefault:""`
 }
 
 func (c *settings) Validate() error {
@@ -39,7 +42,7 @@ func (c *settings) Validate() error {
 		c.TenantConcurrency < 1 || c.TenantConcurrency > 256 {
 		return errors.New("migration timeout, pool size or worker bounds are invalid")
 	}
-	return c.Common.Validate()
+	return errors.Join(c.Common.Validate(), postgres.ValidateTransport(c.Environment, c.DatabaseURL, c.BatchDatabaseURL, c.MigrationURL))
 }
 
 func main() {
@@ -74,7 +77,7 @@ func run(ctx context.Context, args []string) error {
 	case "serve":
 		return app.Serve(ctx, app.Options{Common: cfg.Common, ControlPlane: cfg.ControlPlane, DatabaseURL: cfg.DatabaseURL,
 			BatchDatabaseURL: cfg.BatchDatabaseURL, DBMaxConns: cfg.DBMaxConns, Workers: cfg.Workers, TenantConcurrency: cfg.TenantConcurrency,
-			EdgeIdentities: cfg.EdgeIdentities, DenyCIDRs: cfg.DenyCIDRs, Logger: logger,
+			IncidentIdentities: cfg.IncidentIdentities, KafkaDeployment: cfg.KafkaDeployment, EdgeIdentities: cfg.EdgeIdentities, DenyCIDRs: cfg.DenyCIDRs, Logger: logger,
 			Kafka: kafka.Config{Brokers: cfg.Brokers, ClientID: "check-runner", CAFile: cfg.KafkaCA, CertFile: cfg.KafkaCert, KeyFile: cfg.KafkaKey}})
 	default:
 		return fmt.Errorf("unknown check-runner command %q", mode)

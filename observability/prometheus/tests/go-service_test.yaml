@@ -32,8 +32,10 @@ tests:
   - name: a service that stops pushing is detected
     interval: 1m
     input_series:
+      - series: 'infrapilot_expected_service{job="api"}'
+        values: '1x100'
       - series: 'health_ready{job="api",instance="api-0"}'
-        values: '1x10 _x20'
+        values: '1x10 _x79 1x10'
     alert_rule_test:
       - eval_time: 9m
         alertname: ServiceTelemetryAbsent
@@ -45,6 +47,17 @@ tests:
             exp_annotations:
               summary: "api stopped pushing telemetry"
               runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#servicetelemetryabsent
+
+      - eval_time: 80m
+        alertname: ServiceTelemetryAbsent
+        exp_alerts:
+          - exp_labels: { severity: critical, job: api }
+            exp_annotations:
+              summary: "api stopped pushing telemetry"
+              runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#servicetelemetryabsent
+      - eval_time: 95m
+        alertname: ServiceTelemetryAbsent
+        exp_alerts: []
 
   - name: burn-rate pages on sustained errors, error-rate alert ignores idle services
     interval: 1m

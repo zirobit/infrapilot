@@ -1,5 +1,6 @@
 # Non-Go tools pinned via Homebrew. Go tools live in tools/go.mod (`go tool`).
 brew "helm"
+brew "jq" # parse saved image manifests for the dependency release gate
 brew "k6"
 brew "act"
 brew "hadolint"

@@ -16,5 +16,6 @@ Protobuf definitions live in `contracts/proto/infrapilot/<domain>/v1/`. This fil
 - Adding optional fields is non-breaking. Removing/renaming/retyping fields is breaking → new `v2`.
 - `buf breaking` against the main branch blocks breaking changes in CI.
 
+- `checks.lifecycle.v1` carries a compacted `CheckLifecycle` snapshot keyed by organization and check. Reassignment, disabling, re-enabling and deletion advance the binding version. Permanent deletion publishes an inactive event followed by a Kafka tombstone carrying the same envelope in its `infrapilot-envelope` header. See [ADR-0035](../../docs/adr/0035-check-binding-lifecycle.md).
 - `incident.lifecycle.v1` uses an `IncidentTransition` payload. Consumers order transitions by the per-incident revision.
 - `notifications.deliver` uses a `DeliverNotification` payload. An incident revision keeps its delivery identity across retries. Provider credentials stay in the notification service.

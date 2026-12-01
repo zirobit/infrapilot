@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getThresholdState = `-- name: GetThresholdState :one
-SELECT scheduled_at, lease_epoch, firing FROM threshold_state
+SELECT scheduled_at, lease_epoch, firing, resource_id, binding_version FROM threshold_state
 WHERE organization_id = $1 AND check_id = $2 AND threshold_kind = $3
 `
 
@@ -24,15 +25,23 @@ type GetThresholdStateParams struct {
 }
 
 type GetThresholdStateRow struct {
-	ScheduledAt time.Time
-	LeaseEpoch  int64
-	Firing      bool
+	ScheduledAt    time.Time
+	LeaseEpoch     int64
+	Firing         bool
+	ResourceID     pgtype.UUID
+	BindingVersion int64
 }
 
 func (q *Queries) GetThresholdState(ctx context.Context, arg GetThresholdStateParams) (GetThresholdStateRow, error) {
 	row := q.db.QueryRow(ctx, getThresholdState, arg.OrganizationID, arg.CheckID, arg.ThresholdKind)
 	var i GetThresholdStateRow
-	err := row.Scan(&i.ScheduledAt, &i.LeaseEpoch, &i.Firing)
+	err := row.Scan(
+		&i.ScheduledAt,
+		&i.LeaseEpoch,
+		&i.Firing,
+		&i.ResourceID,
+		&i.BindingVersion,
+	)
 	return i, err
 }
 
@@ -78,7 +87,7 @@ const saveCheck = `-- name: SaveCheck :exec
 INSERT INTO check_results (organization_id, project_id, resource_id, check_id, scheduled_at, observed_at, lease_epoch, succeeded, duration_ms, payload)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 ON CONFLICT (organization_id, check_id, scheduled_at) DO UPDATE
-SET observed_at=EXCLUDED.observed_at, lease_epoch=EXCLUDED.lease_epoch, succeeded=EXCLUDED.succeeded,
+SET project_id=EXCLUDED.project_id, resource_id=EXCLUDED.resource_id, observed_at=EXCLUDED.observed_at, lease_epoch=EXCLUDED.lease_epoch, succeeded=EXCLUDED.succeeded,
     duration_ms=EXCLUDED.duration_ms, payload=EXCLUDED.payload
 `
 
@@ -112,10 +121,11 @@ func (q *Queries) SaveCheck(ctx context.Context, arg SaveCheckParams) error {
 }
 
 const saveThresholdState = `-- name: SaveThresholdState :exec
-INSERT INTO threshold_state (organization_id, check_id, threshold_kind, scheduled_at, lease_epoch, firing)
-VALUES ($1,$2,$3,$4,$5,$6)
+INSERT INTO threshold_state (organization_id, check_id, threshold_kind, scheduled_at, lease_epoch, firing, resource_id, binding_version)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 ON CONFLICT (organization_id, check_id, threshold_kind) DO UPDATE
-SET scheduled_at=EXCLUDED.scheduled_at, lease_epoch=EXCLUDED.lease_epoch, firing=EXCLUDED.firing
+SET scheduled_at=EXCLUDED.scheduled_at, lease_epoch=EXCLUDED.lease_epoch, firing=EXCLUDED.firing,
+    resource_id=EXCLUDED.resource_id, binding_version=EXCLUDED.binding_version
 `
 
 type SaveThresholdStateParams struct {
@@ -125,6 +135,8 @@ type SaveThresholdStateParams struct {
 	ScheduledAt    time.Time
 	LeaseEpoch     int64
 	Firing         bool
+	ResourceID     pgtype.UUID
+	BindingVersion int64
 }
 
 func (q *Queries) SaveThresholdState(ctx context.Context, arg SaveThresholdStateParams) error {
@@ -135,42 +147,8 @@ func (q *Queries) SaveThresholdState(ctx context.Context, arg SaveThresholdState
 		arg.ScheduledAt,
 		arg.LeaseEpoch,
 		arg.Firing,
-	)
-	return err
-}
-
-const updateCheckRollup = `-- name: UpdateCheckRollup :exec
-INSERT INTO check_rollups (organization_id, project_id, resource_id, check_id, bucket_start, result_count, failure_count, duration_sum_ms)
-VALUES ($1, $2, $3, $4,
-        date_bin(interval '5 minutes', $5::timestamptz, '1970-01-01T00:00:00Z'),
-        $6, $7, $8::float8::numeric)
-ON CONFLICT (organization_id, check_id, bucket_start) DO UPDATE
-SET result_count=check_rollups.result_count+EXCLUDED.result_count,
-    failure_count=check_rollups.failure_count+EXCLUDED.failure_count,
-    duration_sum_ms=check_rollups.duration_sum_ms+EXCLUDED.duration_sum_ms
-`
-
-type UpdateCheckRollupParams struct {
-	OrganizationID  uuid.UUID
-	ProjectID       uuid.UUID
-	ResourceID      uuid.UUID
-	CheckID         uuid.UUID
-	ScheduledAt     time.Time
-	ResultCount     int64
-	FailureCount    int64
-	DurationDeltaMs float64
-}
-
-func (q *Queries) UpdateCheckRollup(ctx context.Context, arg UpdateCheckRollupParams) error {
-	_, err := q.db.Exec(ctx, updateCheckRollup,
-		arg.OrganizationID,
-		arg.ProjectID,
 		arg.ResourceID,
-		arg.CheckID,
-		arg.ScheduledAt,
-		arg.ResultCount,
-		arg.FailureCount,
-		arg.DurationDeltaMs,
+		arg.BindingVersion,
 	)
 	return err
 }

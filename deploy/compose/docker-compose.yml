@@ -14,7 +14,7 @@ x-logging: &logging
 
 services:
   rabbitmq:
-    image: rabbitmq:4.2-management@sha256:4e1c1636957aa13c2dbeb8c92606891ac0c396999bb4d7c3a7e3ba38430df7fa
+    image: rabbitmq:4.2-management-alpine@sha256:5b594c6ffa0c9199ca2a483898521b6b0de37bfaddf67a39faefb86209e3b9eb
     profiles: [tasks]
     <<: *logging
     hostname: rabbitmq
@@ -40,7 +40,9 @@ services:
 
   # ---------------------------------------------------------------- core
   postgres:
-    image: postgres:17.6-alpine
+    image: localhost/infrapilot-deps/postgres:17.12-r1
+    build: ../images/postgres
+    pull_policy: build
     profiles: [core]
     <<: *logging
     environment:
@@ -49,7 +51,6 @@ services:
       POSTGRES_DB: postgres
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
       INFRAPILOT_SERVICES: ${INFRAPILOT_SERVICES:-controlplane} # databases provisioned by make db-provision (ADR-0018)
-      INFRAPILOT_SERVICE_DB_PASSWORD: ${INFRAPILOT_SERVICE_DB_PASSWORD:-}
     command:
       - postgres
       - -c
@@ -72,7 +73,9 @@ services:
         limits: { memory: 512M }
 
   redis:
-    image: redis:7.4-alpine
+    image: localhost/infrapilot-deps/redis:7.4.12-r1
+    build: ../images/redis
+    pull_policy: build
     profiles: [core]
     <<: *logging
     environment:
@@ -89,7 +92,9 @@ services:
         limits: { memory: 192M }
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.4.5
+    image: localhost/infrapilot-deps/keycloak:26.8.2-r1
+    build: ../images/keycloak
+    pull_policy: build
     profiles: [core]
     <<: *logging
     depends_on:
@@ -125,7 +130,9 @@ services:
 
   # ---------------------------------------------------------------- stream
   kafka:
-    image: apache/kafka:4.3.2@sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7
+    image: localhost/infrapilot-deps/kafka:4.4.0-r1
+    build: ../images/kafka
+    pull_policy: build
     profiles: [stream]
     <<: *logging
     environment:
@@ -164,7 +171,9 @@ services:
         limits: { memory: 1024M }
 
   timescaledb:
-    image: timescale/timescaledb:2.32.0-pg17@sha256:6a6b7d7a346d7c6be03a310c240706f3bbc6d7adbdf3fbc07823570b34337f5e
+    image: localhost/infrapilot-deps/timescaledb:2.32.1-pg17-r1
+    build: ../images/timescaledb
+    pull_policy: build
     profiles: [stream]
     <<: *logging
     environment:
@@ -188,7 +197,7 @@ services:
       test:
         - CMD-SHELL
         - >-
-          PGPASSWORD="$$POSTGRES_PASSWORD" psql --no-password -XAt
+          PGOPTIONS='-c timescaledb.disable_load=on' PGPASSWORD="$$POSTGRES_PASSWORD" psql --no-password -XAt
           -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
           -c "SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'" | grep -qx 1
       interval: 5s
@@ -201,7 +210,7 @@ services:
 
   # ---------------------------------------------------------------- obs
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.138.0
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
     profiles: [obs]
     <<: *logging
     command: ["--config=/etc/otelcol/config.yaml"]
@@ -213,14 +222,14 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:13133:13133" # health_check extension (image is distroless: no in-container probe)
     depends_on:
       prometheus: { condition: service_healthy }
-      tempo: { condition: service_healthy }
-      loki: { condition: service_healthy }
+      tempo: { condition: service_started }
+      loki: { condition: service_started }
     deploy:
       resources:
         limits: { memory: 256M }
 
   prometheus:
-    image: prom/prometheus:v3.7.3
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     profiles: [obs]
     <<: *logging
     command:
@@ -231,6 +240,7 @@ services:
     volumes:
       - ../../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../../observability/prometheus/rules:/etc/prometheus/rules:ro
+      - ../../.local-state/prometheus:/etc/prometheus/service-inventory:ro
       - prometheus-data:/prometheus
     ports: ["${BIND_ADDR:-127.0.0.1}:${PROMETHEUS_PORT:-9090}:9090"]
     healthcheck:
@@ -243,7 +253,9 @@ services:
         limits: { memory: 384M }
 
   tempo:
-    image: grafana/tempo:2.9.0
+    image: localhost/infrapilot-deps/tempo:2.10.10-r1
+    build: ../images/tempo
+    pull_policy: build
     profiles: [obs]
     <<: *logging
     command: ["-config.file=/etc/tempo/tempo.yaml"]
@@ -251,17 +263,13 @@ services:
       - ../../observability/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
       - tempo-data:/var/tempo
     ports: ["${BIND_ADDR:-127.0.0.1}:${TEMPO_PORT:-3200}:3200"]
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3200/ready"]
-      interval: 5s
-      timeout: 3s
-      retries: 24
+    # The upstream image is distroless. make up probes the published readiness endpoint.
     deploy:
       resources:
         limits: { memory: 384M }
 
   loki:
-    image: grafana/loki:3.5.5
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     profiles: [obs]
     <<: *logging
     command: ["-config.file=/etc/loki/loki.yaml"]
@@ -269,17 +277,15 @@ services:
       - ../../observability/loki/loki.yaml:/etc/loki/loki.yaml:ro
       - loki-data:/loki
     ports: ["${BIND_ADDR:-127.0.0.1}:${LOKI_PORT:-3100}:3100"]
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3100/ready"]
-      interval: 5s
-      timeout: 3s
-      retries: 24
+    # The upstream image is distroless. make up probes the published readiness endpoint.
     deploy:
       resources:
         limits: { memory: 384M }
 
   grafana:
-    image: grafana/grafana:12.2.1
+    image: localhost/infrapilot-deps/grafana:12.4.16-r1
+    build: ../images/grafana
+    pull_policy: build
     profiles: [obs]
     <<: *logging
     depends_on:

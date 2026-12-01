@@ -11,11 +11,18 @@ set -euo pipefail
 
 PSQL=(psql -v ON_ERROR_STOP=1 -X -q --username "$POSTGRES_USER")
 
-"${PSQL[@]}" --dbname postgres -v pw="${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is required}" <<'SQL'
+: "${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is required}"
+"${PSQL[@]}" --dbname postgres <<'SQL'
 SET log_min_error_statement = panic;
+SET log_statement = 'none';
+SET log_min_duration_statement = -1;
+SET log_min_duration_sample = -1;
+SET log_transaction_sample_rate = 0;
+SET log_duration = off;
 -- Keep ALTER ROLE ... PASSWORD out of pg_stat_statements (readable by pg_read_all_stats and on disk).
 SET pg_stat_statements.track_utility = off;
 SELECT 'CREATE ROLE keycloak LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'keycloak') \gexec
+\getenv pw KEYCLOAK_DB_PASSWORD
 ALTER ROLE keycloak PASSWORD :'pw';
 SELECT 'CREATE DATABASE keycloak OWNER keycloak' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'keycloak') \gexec
 REVOKE ALL ON DATABASE keycloak FROM PUBLIC;
@@ -31,10 +38,33 @@ for svc in "${services[@]}"; do
     echo "init: invalid service name '$svc' (must match ^[a-z][a-z0-9_]{0,40}\$)" >&2
     exit 1
   fi
-  pw="${INFRAPILOT_SERVICE_DB_PASSWORD:?INFRAPILOT_SERVICE_DB_PASSWORD is required when INFRAPILOT_SERVICES is set}"
+  for role in app batch migrator; do
+    if [[ -n "${INFRAPILOT_DB_ROLE_DIR:-}" ]]; then
+      password=$(<"$INFRAPILOT_DB_ROLE_DIR/${svc}_${role}")
+    else
+      # The Compose database owns its local role passwords alongside PGDATA.
+      # Atomic installation also supports concurrent, idempotent provisioning.
+      dir="${PGDATA:?}/infrapilot-roles"
+      install -d -m 0700 "$dir"
+      file="$dir/${svc}_${role}"
+      if [[ ! -s "$file" ]]; then
+        trial=$(mktemp "$dir/.password.XXXXXX")
+        od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$trial"
+        ln "$trial" "$file" || [[ -s "$file" ]]
+        rm -f "$trial"
+      fi
+      password=$(<"$file")
+    fi
+    export "role_${role}=${password:?empty role password}"
+  done
   echo "init: provisioning database ${svc} (roles ${svc}_migrator, ${svc}_app, ${svc}_batch)"
-  "${PSQL[@]}" --dbname postgres -v svc="$svc" -v pw="$pw" <<'SQL'
+  "${PSQL[@]}" --dbname postgres -v svc="$svc" <<'SQL'
 SET log_min_error_statement = panic;
+SET log_statement = 'none';
+SET log_min_duration_statement = -1;
+SET log_min_duration_sample = -1;
+SET log_transaction_sample_rate = 0;
+SET log_duration = off;
 SET pg_stat_statements.track_utility = off;
 \set migrator :svc '_migrator'
 \set app :svc '_app'
@@ -42,9 +72,12 @@ SET pg_stat_statements.track_utility = off;
 SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS', :'migrator') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'migrator') \gexec
 SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS', :'app') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'app') \gexec
 SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS', :'batch') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'batch') \gexec
-ALTER ROLE :"migrator" PASSWORD :'pw';
-ALTER ROLE :"app" PASSWORD :'pw';
-ALTER ROLE :"batch" PASSWORD :'pw';
+\getenv app_password role_app
+\getenv batch_password role_batch
+\getenv migrator_password role_migrator
+ALTER ROLE :"migrator" PASSWORD :'migrator_password';
+ALTER ROLE :"app" PASSWORD :'app_password';
+ALTER ROLE :"batch" PASSWORD :'batch_password';
 ALTER ROLE :"app" SET statement_timeout = '30s';
 ALTER ROLE :"app" SET lock_timeout = '5s';
 ALTER ROLE :"app" SET idle_in_transaction_session_timeout = '60s';

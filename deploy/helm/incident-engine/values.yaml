@@ -20,6 +20,13 @@ env:
   - {name: CONTROL_PLANE_TLS_KEY_FILE, value: /etc/infrapilot/tls/tls.key}
   - {name: CONTROL_PLANE_TLS_CA_FILE, value: /etc/infrapilot/tls/ca.crt}
   - {name: CONTROL_PLANE_TIMEOUT, value: 2s}
+  - {name: CHECK_RUNNER_TARGET, value: "dns:///check-runner-grpc.infrapilot.svc:9090"}
+  - {name: CHECK_RUNNER_SERVER_NAME, value: "check-runner-grpc.infrapilot.svc"}
+  - {name: CHECK_RUNNER_SERVER_IDENTITY, value: "spiffe://infrapilot.local/ns/infrapilot/sa/check-runner"}
+  - {name: CHECK_RUNNER_TLS_CERT_FILE, value: /etc/infrapilot/tls/tls.crt}
+  - {name: CHECK_RUNNER_TLS_KEY_FILE, value: /etc/infrapilot/tls/tls.key}
+  - {name: CHECK_RUNNER_TLS_CA_FILE, value: /etc/infrapilot/tls/ca.crt}
+  - {name: CHECK_RUNNER_TIMEOUT, value: 2s}
   - name: AMQP_URL
     valueFrom: {secretKeyRef: {name: incident-engine-broker, key: url}}
 networkPolicy:

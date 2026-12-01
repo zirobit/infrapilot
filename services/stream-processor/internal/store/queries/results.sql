@@ -9,18 +9,8 @@ WHERE organization_id = $1 AND check_id = $2 AND scheduled_at = $3;
 INSERT INTO check_results (organization_id, project_id, resource_id, check_id, scheduled_at, observed_at, lease_epoch, succeeded, duration_ms, payload)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 ON CONFLICT (organization_id, check_id, scheduled_at) DO UPDATE
-SET observed_at=EXCLUDED.observed_at, lease_epoch=EXCLUDED.lease_epoch, succeeded=EXCLUDED.succeeded,
+SET project_id=EXCLUDED.project_id, resource_id=EXCLUDED.resource_id, observed_at=EXCLUDED.observed_at, lease_epoch=EXCLUDED.lease_epoch, succeeded=EXCLUDED.succeeded,
     duration_ms=EXCLUDED.duration_ms, payload=EXCLUDED.payload;
-
--- name: UpdateCheckRollup :exec
-INSERT INTO check_rollups (organization_id, project_id, resource_id, check_id, bucket_start, result_count, failure_count, duration_sum_ms)
-VALUES (sqlc.arg(organization_id), sqlc.arg(project_id), sqlc.arg(resource_id), sqlc.arg(check_id),
-        date_bin(interval '5 minutes', sqlc.arg(scheduled_at)::timestamptz, '1970-01-01T00:00:00Z'),
-        sqlc.arg(result_count), sqlc.arg(failure_count), sqlc.arg(duration_delta_ms)::float8::numeric)
-ON CONFLICT (organization_id, check_id, bucket_start) DO UPDATE
-SET result_count=check_rollups.result_count+EXCLUDED.result_count,
-    failure_count=check_rollups.failure_count+EXCLUDED.failure_count,
-    duration_sum_ms=check_rollups.duration_sum_ms+EXCLUDED.duration_sum_ms;
 
 -- name: SaveMetric :batchexec
 WITH written AS (
@@ -44,11 +34,12 @@ SET sample_count=metric_rollups.sample_count+EXCLUDED.sample_count,
     scalar_max=greatest(metric_rollups.scalar_max,EXCLUDED.scalar_max);
 
 -- name: GetThresholdState :one
-SELECT scheduled_at, lease_epoch, firing FROM threshold_state
+SELECT scheduled_at, lease_epoch, firing, resource_id, binding_version FROM threshold_state
 WHERE organization_id = $1 AND check_id = $2 AND threshold_kind = $3;
 
 -- name: SaveThresholdState :exec
-INSERT INTO threshold_state (organization_id, check_id, threshold_kind, scheduled_at, lease_epoch, firing)
-VALUES ($1,$2,$3,$4,$5,$6)
+INSERT INTO threshold_state (organization_id, check_id, threshold_kind, scheduled_at, lease_epoch, firing, resource_id, binding_version)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 ON CONFLICT (organization_id, check_id, threshold_kind) DO UPDATE
-SET scheduled_at=EXCLUDED.scheduled_at, lease_epoch=EXCLUDED.lease_epoch, firing=EXCLUDED.firing;
+SET scheduled_at=EXCLUDED.scheduled_at, lease_epoch=EXCLUDED.lease_epoch, firing=EXCLUDED.firing,
+    resource_id=EXCLUDED.resource_id, binding_version=EXCLUDED.binding_version;

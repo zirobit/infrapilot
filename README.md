@@ -16,7 +16,7 @@ InfraPilot monitors infrastructure across organizations and projects. Register a
 
 > **M04 acceptance on Kubernetes**
 >
-> Twenty scheduled checks failed and recovered. InfraPilot opened twenty incidents and the local TLS mail relay received exactly one alert and one recovery for each. Signed webhook delivery was also verified end to end. Slack and Telegram passed protocol tests. Live delivery to those two providers is scheduled for final acceptance. [Acceptance criteria](docs/roadmap.md)
+> Twenty scheduled checks failed and recovered. InfraPilot opened twenty incidents and the local TLS mail relay received exactly one alert and one recovery for each. Signed webhook delivery was also verified end to end. Slack and Telegram each displayed one incident alert and one recovery in a dedicated live test. [Acceptance criteria](docs/roadmap.md)
 
 > **M03 in numbers**
 >
@@ -64,6 +64,8 @@ make deploy-services
 make e2e-m03
 make e2e-m04
 ```
+
+The first run builds patched dependency images locally, including Grafana and Tempo. Allow extra time and disk space for Go compilation. Docker reuses these layers on subsequent runs.
 
 The first acceptance test reads a scheduled check’s result through the API. The second follows failures through acknowledgment, recovery and delivery to a local test mailbox. Open Grafana at `http://localhost:3000` using the credentials in the generated local `.env` file. Run `make verify` for lint, race-enabled unit tests and Docker-backed integration tests.
 

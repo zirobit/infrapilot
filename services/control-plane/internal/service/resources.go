@@ -217,3 +217,13 @@ func toResource(r *db.Resource) (domain.Resource, error) {
 	return domain.Resource{ID: r.ID, OrganizationID: r.OrganizationID, ProjectID: r.ProjectID, Kind: domain.ResourceKind(r.Kind),
 		Name: r.Name, Labels: labels, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}, nil
 }
+
+// ResourceLifecycle reads one tenant and project using the same parent lifecycle conditions as resource capture.
+func (s *Service) ResourceLifecycle(ctx context.Context, org, project, id uuid.UUID) (exists, active bool, err error) {
+	err = s.pool.WithTx(ctx, org, func(ctx context.Context, tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT count(*)>0,coalesce(bool_and(r.deleted_at IS NULL AND p.deleted_at IS NULL AND o.deleted_at IS NULL),false)
+FROM resources r JOIN projects p ON p.organization_id=r.organization_id AND p.id=r.project_id
+JOIN organizations o ON o.id=r.organization_id WHERE r.organization_id=$1 AND r.project_id=$2 AND r.id=$3`, org, project, id).Scan(&exists, &active)
+	}, postgres.ReadOnly())
+	return exists, active, err
+}

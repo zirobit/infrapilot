@@ -18,7 +18,7 @@ import (
 )
 
 // RedisImage matches the compose core profile.
-const RedisImage = "redis:7.4-alpine"
+const RedisImage = "localhost/infrapilot-deps/redis:7.4.12-r1"
 
 // Redis is a disposable Redis container.
 type Redis struct {

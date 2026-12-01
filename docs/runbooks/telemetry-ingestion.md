@@ -63,7 +63,8 @@ resource attributes.
 
 ## Local verification
 
-From the telemetry-ingestion module, run `go test -race -count=1 -tags integration -run TestF04 -v ./internal/app`
-with Docker running. The test starts the real control-plane executable against PostgreSQL, starts
+With Docker running, build the local test images using `make test-dependency-images` from the repository root.
+From the telemetry-ingestion module, run `go test -race -count=1 -tags integration -run TestF04 -v ./internal/app`.
+The test starts the real control-plane executable against PostgreSQL, starts
 Redis and the pinned Kafka image, pauses Kafka, verifies both transport retry hints under capacity
 pressure, and checks the acknowledged samples and their stable identity after recovery.

@@ -19,7 +19,7 @@ spec:
       securityContext: {fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: rabbitmq
-          image: rabbitmq:4.2-management@sha256:4e1c1636957aa13c2dbeb8c92606891ac0c396999bb4d7c3a7e3ba38430df7fa
+          image: rabbitmq:4.2-management-alpine@sha256:5b594c6ffa0c9199ca2a483898521b6b0de37bfaddf67a39faefb86209e3b9eb
           securityContext: {runAsNonRoot: true, runAsUser: 999, allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
           env:
             - {name: RABBITMQ_DEFAULT_USER, value: infrapilot}

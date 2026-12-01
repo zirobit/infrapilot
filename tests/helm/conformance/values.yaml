@@ -61,4 +61,4 @@ networkPolicy:
             protocol: TCP
 # Test-only PostgreSQL deployed next to the service (never used by real service charts).
 postgres:
-  image: postgres:17.6-alpine
+  image: localhost/infrapilot-deps/postgres:17.12-r1

@@ -7,7 +7,7 @@ import (
 )
 
 // PeerRules separates the user-facing control-plane APIs from the telemetry credential check.
-func PeerRules(edge, ingestion, delegated, checkers []string) map[string][]string {
+func PeerRules(edge, ingestion, delegated, checkers []string, lifecycleReaders ...string) map[string][]string {
 	edgeOnly := []string{
 		cpv1.OrganizationService_ServiceDesc.ServiceName,
 		cpv1.ProjectService_ServiceDesc.ServiceName,
@@ -30,6 +30,9 @@ func PeerRules(edge, ingestion, delegated, checkers []string) map[string][]strin
 	}
 	if len(delegated)+len(checkers) > 0 {
 		rules[cpv1.AuthorizationService_CheckPermission_FullMethodName] = slices.Concat(edge, delegated, checkers)
+	}
+	if len(lifecycleReaders) > 0 {
+		rules[cpv1.ResourceLifecycleService_GetResourceLifecycle_FullMethodName] = lifecycleReaders
 	}
 	return rules
 }

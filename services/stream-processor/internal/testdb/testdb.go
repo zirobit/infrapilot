@@ -23,7 +23,7 @@ import (
 	"github.com/bytepharaoh/infrapilot/services/stream-processor/migrations"
 )
 
-const image = "timescale/timescaledb:2.32.0-pg17@sha256:6a6b7d7a346d7c6be03a310c240706f3bbc6d7adbdf3fbc07823570b34337f5e"
+const image = "localhost/infrapilot-deps/timescaledb:2.32.1-pg17-r1"
 const readerRole = "svc_reader"
 
 // DB holds disposable Timescale pools with production-shaped roles.

@@ -13,6 +13,9 @@ helm template conformance tests/helm/conformance --namespace infrapilot-test --a
 helm lint --strict deploy/kind/deps
 helm template infrapilot-deps deploy/kind/deps --namespace infrapilot-deps |
   go tool kubeconform -strict -summary -kubernetes-version "$K8S_VERSION"
+helm template infrapilot-deps deploy/kind/deps --namespace infrapilot-deps |
+  go tool yq -N -o json -I 0 'select(.kind == "Secret")' |
+  python3 tests/helm/check-kind-credentials.py
 # Service charts: strict lint and schema validation as a production render. Each chart's ci/prod-values.yaml names a
 # representative egress rule per dependency (the library refuses staging/prod renders without them); telemetry
 # egress is added the way environments add it (extraRules).
@@ -28,4 +31,23 @@ for chart in deploy/helm/*/; do
       -schema-location default \
       -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 done
+
+# A private CA must also be available on the pre-install and batch code paths.
+helm template control-plane deploy/helm/control-plane -f deploy/kind/values/control-plane.yaml \
+  -f tests/helm/db-ca-values.yaml |
+  go tool yq -N -o json -I 0 'select(.kind == "Deployment" or .kind == "Job" or .kind == "CronJob")' |
+  python3 -c '
+import json, sys
+kinds = set()
+for workload in map(json.loads, sys.stdin):
+    kind = workload["kind"]
+    pod = workload["spec"]
+    if kind == "CronJob":
+        pod = pod["jobTemplate"]["spec"]
+    pod = pod["template"]["spec"]
+    assert any(v.get("configMap", {}).get("name") == "database-trust" for v in pod["volumes"]), kind
+    assert any(v.get("name") == "database-ca" and v.get("readOnly") for v in pod["containers"][0]["volumeMounts"]), kind
+    kinds.add(kind)
+assert kinds == {"Deployment", "Job", "CronJob"}, kinds'
+
 echo "helm-check: ok"

@@ -113,6 +113,20 @@ func (q *Queries) PruneMetricRollups(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const pruneResourceRollups = `-- name: PruneResourceRollups :execrows
+DELETE FROM check_resource_rollups WHERE ctid IN (
+    SELECT ctid FROM check_resource_rollups WHERE bucket_start<now()-interval '90 days' LIMIT 1000
+)
+`
+
+func (q *Queries) PruneResourceRollups(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, pruneResourceRollups)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const pruneSignals = `-- name: PruneSignals :execrows
 DELETE FROM signals_outbox WHERE ctid IN (
     SELECT ctid FROM signals_outbox WHERE sent_at<now()-interval '7 days' LIMIT 1000

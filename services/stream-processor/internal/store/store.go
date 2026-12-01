@@ -71,23 +71,6 @@ func writeCheck(ctx context.Context, q *db.Queries, check *domain.Check) error {
 	}); saveErr != nil {
 		return fmt.Errorf("write check result: %w", saveErr)
 	}
-	delta := db.UpdateCheckRollupParams{
-		OrganizationID: check.OrganizationID, ProjectID: check.ProjectID, ResourceID: check.ResourceID,
-		CheckID: check.CheckID, ScheduledAt: check.ScheduledAt, ResultCount: 1, DurationDeltaMs: check.DurationMs,
-	}
-	if !check.Succeeded {
-		delta.FailureCount++
-	}
-	if err == nil {
-		delta.ResultCount = 0
-		delta.DurationDeltaMs -= prior.DurationMs
-		if !prior.Succeeded {
-			delta.FailureCount--
-		}
-	}
-	if updateErr := q.UpdateCheckRollup(ctx, delta); updateErr != nil {
-		return fmt.Errorf("update check rollup: %w", updateErr)
-	}
 	for _, threshold := range domain.Thresholds(check.Result) {
 		if thresholdErr := writeThreshold(ctx, q, check, threshold); thresholdErr != nil {
 			return thresholdErr
@@ -104,9 +87,14 @@ func writeThreshold(ctx context.Context, q *db.Queries, check *domain.Check, thr
 		return fmt.Errorf("read threshold state: %w", err)
 	}
 	scheduled := check.ScheduledAt.Truncate(time.Microsecond)
-	if previous.ScheduledAt.After(scheduled) ||
-		previous.ScheduledAt.Equal(scheduled) && previous.LeaseEpoch >= check.LeaseEpoch {
+	// Zero is the wire value from runners deployed before binding capture.
+	version := max(int64(1), int64(check.Result.GetBindingVersion())) // #nosec G115 -- bounded by DecodeCheck.
+	if previous.BindingVersion > version || (previous.BindingVersion == version &&
+		(previous.ScheduledAt.After(scheduled) || previous.ScheduledAt.Equal(scheduled) && previous.LeaseEpoch >= check.LeaseEpoch)) {
 		return nil
+	}
+	if previous.BindingVersion != version || !previous.ResourceID.Valid || previous.ResourceID.Bytes != check.ResourceID {
+		previous.Firing = false
 	}
 	firing := threshold.Firing
 	if !threshold.Known {
@@ -114,7 +102,8 @@ func writeThreshold(ctx context.Context, q *db.Queries, check *domain.Check, thr
 	}
 	if saveErr := q.SaveThresholdState(ctx, db.SaveThresholdStateParams{
 		OrganizationID: check.OrganizationID, CheckID: check.CheckID, ThresholdKind: threshold.Kind,
-		ScheduledAt: check.ScheduledAt, LeaseEpoch: check.LeaseEpoch, Firing: firing,
+		ScheduledAt: check.ScheduledAt, LeaseEpoch: check.LeaseEpoch, Firing: firing, BindingVersion: version,
+		ResourceID: pgtype.UUID{Bytes: check.ResourceID, Valid: true},
 	}); saveErr != nil {
 		return fmt.Errorf("write threshold state: %w", saveErr)
 	}
@@ -134,7 +123,7 @@ func enqueueSignal(ctx context.Context, q *db.Queries, check *domain.Check, thre
 			ProjectId: check.ProjectID.String(), ResourceId: resource, CheckId: check.CheckID.String(),
 			ScheduledAt: check.Result.GetScheduledAt(), Firing: firing, ThresholdKind: threshold.Kind,
 			ObservedValue: threshold.Observed, ThresholdValue: threshold.Limit,
-			ThresholdVersion: check.Result.GetThresholdVersion(), ThresholdRemoved: !threshold.Applied,
+			ThresholdVersion: check.Result.GetThresholdVersion(), ThresholdRemoved: !threshold.Applied, BindingVersion: max(1, check.Result.GetBindingVersion()),
 		},
 	})
 	if err != nil {

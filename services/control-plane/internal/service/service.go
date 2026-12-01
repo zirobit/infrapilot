@@ -49,7 +49,7 @@ func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = 
 
 // New returns a service over the runtime (RLS-enforced) pool.
 func New(pool *postgres.Pool, opts ...Option) (*Service, error) {
-	if pool.BypassesRLS() {
+	if !pool.IsAppRole() {
 		return nil, errors.New("service: the request path must use the <svc>_app role (RLS enforced), not a BYPASSRLS role")
 	}
 	s := &Service{pool: pool, log: slog.New(slog.DiscardHandler), now: time.Now, users: newUserCache(10_000, 10*time.Minute)}
@@ -97,6 +97,15 @@ func requestMeta(ctx context.Context) RequestMeta {
 // 10 minutes per replica (e-mail and name come from the identity provider). API keys are only parsed here;
 // every operation re-checks the key inside its tenant transaction.
 func (s *Service) ResolveActor(ctx context.Context, p Principal) (Actor, error) {
+	return s.resolveActor(ctx, p, true)
+}
+
+// ResolveDelegatedActor looks up a forwarded subject without provisioning users or trusting profile claims.
+func (s *Service) ResolveDelegatedActor(ctx context.Context, p Principal) (Actor, error) {
+	return s.resolveActor(ctx, p, false)
+}
+
+func (s *Service) resolveActor(ctx context.Context, p Principal, fromEdge bool) (Actor, error) {
 	switch p.Kind {
 	case domain.ActorAPIKey:
 		if p.APIKeyID == uuid.Nil {
@@ -110,20 +119,41 @@ func (s *Service) ResolveActor(ctx context.Context, p Principal) (Actor, error) 
 	if p.Subject == "" || len(p.Subject) > 255 {
 		return Actor{}, fmt.Errorf("user principal without a valid subject: %w", domain.ErrUnauthenticated)
 	}
+	if !fromEdge {
+		var id uuid.UUID
+		err := s.pool.WithSystemTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+			var err error
+			id, err = db.New(tx).GetUserIDBySubject(ctx, p.Subject)
+			return err
+		}, postgres.ReadOnly())
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Actor{}, domain.ErrUnauthenticated
+		}
+		if err != nil {
+			return Actor{}, fmt.Errorf("resolve delegated user: %w", err)
+		}
+		return Actor{Kind: domain.ActorUser, ID: id}, nil
+	}
 	if id, ok := s.users.get(p, s.now()); ok {
 		return Actor{Kind: domain.ActorUser, ID: id}, nil
 	}
 	// Concurrent first requests of the same user share one upsert.
-	v, err, _ := s.upserts.Do(p.Subject+"\x00"+p.Email+"\x00"+p.DisplayName+"\x00"+strconv.FormatBool(p.EmailVerified), func() (any, error) {
-		// Detached from the first caller's cancellation so the other waiters are not failed by it; the runtime role's
-		// server-side statement timeout still bounds the transaction (ADR-0018).
-		return s.upsertUser(context.WithoutCancel(ctx), p)
+	result := s.upserts.DoChan(p.Subject+"\x00"+p.Email+"\x00"+p.DisplayName+"\x00"+strconv.FormatBool(p.EmailVerified), func() (any, error) {
+		// Bound pool acquisition as well as SQL while serving concurrent callers independently.
+		bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		return s.upsertUser(bounded, p)
 	})
-	if err != nil {
-		return Actor{}, err
+	select {
+	case <-ctx.Done():
+		return Actor{}, ctx.Err()
+	case r := <-result:
+		if r.Err != nil {
+			return Actor{}, r.Err
+		}
+		id, _ := r.Val.(uuid.UUID)
+		return Actor{Kind: domain.ActorUser, ID: id}, nil
 	}
-	id, _ := v.(uuid.UUID)
-	return Actor{Kind: domain.ActorUser, ID: id}, nil
 }
 
 func (s *Service) upsertUser(ctx context.Context, p Principal) (uuid.UUID, error) {

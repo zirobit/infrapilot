@@ -7,6 +7,7 @@ evidence="${LOAD_EVIDENCE:-$root/.local-evidence/M03/load}"
 context="${KUBE_CONTEXT:-kind-infrapilot}"
 services="${SERVICES_NAMESPACE:-infrapilot}"
 mkdir -p "$evidence"
+evidence="$(cd "$evidence" && pwd)"
 
 slow_pid=''
 cleanup() {
@@ -20,10 +21,13 @@ trap cleanup EXIT
 "$root/tests/load/m03-scheduler.sh" cleanup
 python3 "$root/tests/load/m03-scheduler-metrics.py" capture "$evidence/before.json" \
   --context "$context" --namespace "$services"
-"$root/tests/load/m03-scheduler.sh" seed
+"$root/tests/load/m03-scheduler.sh" seed >"$evidence/seeded-checks.csv"
 LOAD_EVIDENCE="$evidence" "$root/tests/load/m03-timescale-slow.sh" >"$evidence/f07-result.txt" 2>&1 &
 slow_pid=$!
 sleep 45
+"$root/tests/load/m03-scheduler.sh" results |
+  (cd "$root/tests" && go run ./load/firststarts "$evidence/seeded-checks.csv") |
+  tee "$evidence/first-starts.json"
 python3 "$root/tests/load/m03-scheduler-metrics.py" capture "$evidence/after.json" \
   --context "$context" --namespace "$services"
 python3 "$root/tests/load/m03-scheduler-metrics.py" compare \

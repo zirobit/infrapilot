@@ -29,6 +29,7 @@ import (
 // Server checks permissions against the live control-plane before reading or mutating checks.
 type Server struct {
 	checksv1.UnimplementedCheckServiceServer
+	checksv1.UnimplementedCheckLifecycleServiceServer
 	store     *store.Store
 	cp        cpv1.AuthorizationServiceClient
 	resources cpv1.ResourceServiceClient

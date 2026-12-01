@@ -1,0 +1,17 @@
+# ADR-0035 — Check binding lifecycle
+
+- Status: accepted
+- Decider: claude-senior
+Refines ADR-0030, ADR-0032 and ADR-0034.
+
+A check can move between resources in one project. Its incident fingerprint includes the resource. Tracking a firing threshold only by check previously suppressed alerts for the new resource and left incidents attached to its old resource.
+
+Keep reassignment available. A database trigger versions the binding whenever its resource or enabled state changes. Creation starts at version one and deletion emits a final inactive version. Ordinary edits preserve the binding. Existing definitions are backfilled during migration. The transaction captures the lifecycle fact together with the definition mutation, including writes from an older API replica.
+
+Publish the binding through the compacted, 12-partition `checks.lifecycle.v1` topic. The key is `organization_id/check_id`. Each status has a stable event ID. Its payload names the resource, project, check, binding version and enabled state. One transaction-scoped PostgreSQL lock serializes bounded publication batches across replicas. The Kafka transactional producer ID fences a previous publisher. Retrying an ambiguous commit preserves record identity and order. The database removes acknowledged outbox entries. A deleted definition publishes an inactive event and a same-key tombstone carrying that event in its header in the same Kafka transaction. Compaction retains live and disabled definitions and removes deleted keys. The tombstone retention setting is seven days. Configure a distinct `KAFKA_DEPLOYMENT_ID` for installations sharing a broker.
+
+Results and threshold signals carry the binding that executed the probe. A missing version on historical observations means version one. The stream processor restarts threshold evaluation when the binding changes. The incident engine can reconcile a missed or compacted change through the machine-only check lifecycle RPC. Permanent resource deletion removes definitions from quota. When replay missed the deletion marker, the runner requests authoritative inventory state for missing resource scopes. Active and soft-deleted inventory survives projection rebuilds and control-plane outages.
+
+The resource-scoped aggregate lives in `check_resource_rollups`. A trigger on raw results maintains it in the same tenant transaction during rolling upgrades. The migration reconstructs six complete days from raw data. Older buckets retain their previously recorded resource attribution because raw data may have expired. The legacy rollup table stays available for older writers and expires through the existing 90-day retention job. Deploy check-runner and stream-processor readers of the new contracts before relying on binding-aware incident processing.
+
+Making the resource immutable would break supported update calls. Using only a removal event would lose the authoritative binding after a consumer missed that event. The pending outbox coalesces updates to one authoritative snapshot per check. Acknowledgment deletes only the published nonce, protecting concurrent updates. Pending permanent retirements count toward the organization’s 10,000-definition limit until publication succeeds, bounding storage through broker outages. Disablement and deletion remain available when this limit is reached. The authoritative lookup also covers definitions deleted before lifecycle capture.

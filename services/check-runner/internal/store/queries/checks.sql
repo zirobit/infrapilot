@@ -5,7 +5,8 @@ INSERT INTO check_organizations (organization_id) VALUES (@organization_id) ON C
 SELECT organization_id FROM check_organizations WHERE organization_id = @organization_id FOR UPDATE;
 
 -- name: CountChecks :one
-SELECT count(*) FROM checks WHERE organization_id = @organization_id;
+SELECT ((SELECT count(*) FROM checks c WHERE c.organization_id = sqlc.arg(organization_id)::uuid) +
+    (SELECT count(*) FROM check_binding_outbox o WHERE o.organization_id = sqlc.arg(organization_id)::uuid AND o.deleted))::bigint AS total;
 
 -- name: TryIdempotencyLock :one
 SELECT pg_try_advisory_xact_lock(hashtextextended(@lock_key::text, 3))::boolean;
@@ -128,7 +129,10 @@ UPDATE check_result_outbox SET sent_at = now() WHERE id = ANY(sqlc.arg(ids)::uui
 
 -- name: PendingResults :one
 SELECT count(*) AS pending, coalesce(extract(epoch FROM now() - min(created_at))::double precision, 0)::double precision AS oldest_seconds
-FROM check_result_outbox WHERE sent_at IS NULL;
+FROM (
+    SELECT created_at FROM check_result_outbox WHERE sent_at IS NULL
+    UNION ALL SELECT captured_at AS created_at FROM check_binding_outbox
+) AS outstanding;
 
 -- name: PruneResults :execrows
 DELETE FROM check_result_outbox WHERE id IN
@@ -138,3 +142,22 @@ DELETE FROM check_result_outbox WHERE id IN
 DELETE FROM check_idempotency WHERE (organization_id, principal_key, key) IN
   (SELECT organization_id, principal_key, key FROM check_idempotency
    WHERE created_at < now() - interval '24 hours' ORDER BY created_at LIMIT 1000);
+
+-- name: BindingBatch :many
+SELECT * FROM check_binding_outbox ORDER BY sequence LIMIT 128;
+
+-- name: AckBindingBatch :exec
+DELETE FROM check_binding_outbox WHERE nonce = ANY(@nonces::uuid[]);
+
+-- name: MissingResourceScopes :many
+SELECT DISTINCT c.organization_id, c.project_id, c.resource_id FROM checks c
+WHERE (c.organization_id, c.project_id, c.resource_id) > (@after_org::uuid, @after_project::uuid, @after_resource::uuid)
+AND NOT EXISTS (
+    SELECT 1 FROM resource_projection r JOIN resource_partitions p
+        ON p.kafka_partition = r.kafka_partition AND p.generation = r.generation
+    WHERE r.organization_id = c.organization_id AND r.project_id = c.project_id AND r.resource_id = c.resource_id
+)
+ORDER BY c.organization_id, c.project_id, c.resource_id LIMIT 32;
+
+-- name: DeletePurgedResourceChecks :execrows
+DELETE FROM checks WHERE organization_id = $1 AND project_id = $2 AND resource_id = $3;

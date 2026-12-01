@@ -69,3 +69,9 @@ SPIFFE identities. Leave it empty where telemetry-ingestion is absent. Keep this
   timeout (another session holds a lock) is retried 5× with backoff before the job fails and the release aborts.
 - **Credentials:** three roles (`_migrator`, `_app`, `_batch`) in Secret `control-plane-db` (`migrator-url`, `app-url`,
   `batch-url`). Rotate one role at a time; roll the matching workload.
+
+## Verified email invitations after upgrade
+
+When deploying migration 00004, direct membership writes to updated replicas or pause invitations until the previous replicas have drained. A user's next authenticated request that reaches the updated control plane refreshes the gateway attestation. If an invitation by email reports an unknown user, have that person sign in and open their organization list, then retry.
+
+If historical profile corruption is suspected, reconcile membership additions against the organization's audit records and the identity provider's subject records. The migration cannot determine who authorized a previously granted membership.

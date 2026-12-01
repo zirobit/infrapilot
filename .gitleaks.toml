@@ -4,7 +4,7 @@ title = "InfraPilot"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Lock files and empty template assignments"
 paths = [
   '''go\.sum$''',
@@ -14,4 +14,16 @@ regexes = [
   '''(?m)^[A-Z0-9_]+=$''',
   # OAuth client ids accepted by the gateway in local clusters (OIDC_AUTHORIZED_PARTIES): identifiers, not secrets.
   '''^infrapilot-(dashboard|e2e)$''',
+]
+
+
+[[allowlists]]
+description = "Public Go module checksums in Grafana's pinned dependency patch"
+condition = "AND"
+paths = ['''^deploy/images/grafana/dependencies\.patch$''']
+regexTarget = "match"
+regexes = [
+  '''^auth v0\.5\.13 h1:Ov8avRZi2vmrE2JcXw\+tu5K/yB41r7xK9GZDiBF7NdM=?$''',
+  '''^api v1\.56\.1 h1:PpWkvVPB7Fr/No8w\+TfyJ/I6rWZ2YPZhT3JorIg\+06c=?$''',
+  '''^oauth2 v0\.37\.0 h1:JUlcxA8oAtauLfiH8FX2/FkAWHAdi0QtGCGc\+hofE98=?$''',
 ]

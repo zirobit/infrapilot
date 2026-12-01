@@ -97,9 +97,15 @@ spec:
               volumeMounts:
                 - name: tmp
                   mountPath: /tmp
+                {{- with $j.extraVolumeMounts }}
+                {{- toYaml . | nindent 16 }}
+                {{- end }}
           volumes:
             - name: tmp
               emptyDir:
                 sizeLimit: 64Mi
+            {{- with $j.extraVolumes }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
 {{- end }}
 {{- end -}}

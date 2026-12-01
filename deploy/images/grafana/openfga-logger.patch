@@ -1,0 +1,9 @@
+--- a/pkg/services/authz/zanzana/logger/logger.go
++++ b/pkg/services/authz/zanzana/logger/logger.go
+@@ -40,0 +41,6 @@
++}
++
++// Grafana filters each log sink independently. Let each sink decide whether
++// to emit the event, as Grafana's own slog adapter does.
++func (l *ZanzanaLogger) Level() zapcore.Level {
++	return zapcore.DebugLevel

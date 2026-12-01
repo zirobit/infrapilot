@@ -18,6 +18,7 @@ type Server struct {
 	cpv1.UnimplementedProjectServiceServer
 	cpv1.UnimplementedMemberServiceServer
 	cpv1.UnimplementedResourceServiceServer
+	cpv1.UnimplementedResourceLifecycleServiceServer
 	cpv1.UnimplementedApiKeyServiceServer
 	cpv1.UnimplementedAuditServiceServer
 	cpv1.UnimplementedAuthorizationServiceServer
@@ -38,6 +39,7 @@ func (s *Server) Register(r grpc.ServiceRegistrar) {
 	cpv1.RegisterProjectServiceServer(r, s)
 	cpv1.RegisterMemberServiceServer(r, s)
 	cpv1.RegisterResourceServiceServer(r, s)
+	cpv1.RegisterResourceLifecycleServiceServer(r, s)
 	cpv1.RegisterApiKeyServiceServer(r, s)
 	cpv1.RegisterAuditServiceServer(r, s)
 	cpv1.RegisterAuthorizationServiceServer(r, s)
@@ -482,4 +484,25 @@ func (s *Server) ValidateIngestResource(ctx context.Context, req *cpv1.ValidateI
 		OrganizationId: binding.OrganizationID.String(),
 		ProjectId:      binding.ProjectID.String(),
 	}, nil
+}
+
+// GetResourceLifecycle returns only effective state to the authorized incident workload.
+func (s *Server) GetResourceLifecycle(ctx context.Context, req *cpv1.GetResourceLifecycleRequest) (*cpv1.GetResourceLifecycleResponse, error) {
+	var p ids
+	org, project, id := p.parse("organization_id", req.GetOrganizationId()), p.parse("project_id", req.GetProjectId()), p.parse("resource_id", req.GetResourceId())
+	if err := p.err(); err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	found, active, err := s.svc.ResourceLifecycle(ctx, org, project, id)
+	if err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	state := cpv1.ResourceStateStatus_RESOURCE_STATE_STATUS_PURGED
+	if found {
+		state = cpv1.ResourceStateStatus_RESOURCE_STATE_STATUS_INACTIVE
+		if active {
+			state = cpv1.ResourceStateStatus_RESOURCE_STATE_STATUS_ACTIVE
+		}
+	}
+	return &cpv1.GetResourceLifecycleResponse{Status: state}, nil
 }

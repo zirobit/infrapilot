@@ -137,6 +137,110 @@ func (x *ResourceStateChanged) GetRevision() uint64 {
 	return 0
 }
 
+type GetResourceLifecycleRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	ProjectId      string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ResourceId     string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetResourceLifecycleRequest) Reset() {
+	*x = GetResourceLifecycleRequest{}
+	mi := &file_infrapilot_controlplane_v1_resource_state_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetResourceLifecycleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetResourceLifecycleRequest) ProtoMessage() {}
+
+func (x *GetResourceLifecycleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_infrapilot_controlplane_v1_resource_state_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetResourceLifecycleRequest.ProtoReflect.Descriptor instead.
+func (*GetResourceLifecycleRequest) Descriptor() ([]byte, []int) {
+	return file_infrapilot_controlplane_v1_resource_state_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetResourceLifecycleRequest) GetOrganizationId() string {
+	if x != nil {
+		return x.OrganizationId
+	}
+	return ""
+}
+
+func (x *GetResourceLifecycleRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *GetResourceLifecycleRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+type GetResourceLifecycleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        ResourceStateStatus    `protobuf:"varint,1,opt,name=status,proto3,enum=infrapilot.controlplane.v1.ResourceStateStatus" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetResourceLifecycleResponse) Reset() {
+	*x = GetResourceLifecycleResponse{}
+	mi := &file_infrapilot_controlplane_v1_resource_state_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetResourceLifecycleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetResourceLifecycleResponse) ProtoMessage() {}
+
+func (x *GetResourceLifecycleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_infrapilot_controlplane_v1_resource_state_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetResourceLifecycleResponse.ProtoReflect.Descriptor instead.
+func (*GetResourceLifecycleResponse) Descriptor() ([]byte, []int) {
+	return file_infrapilot_controlplane_v1_resource_state_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetResourceLifecycleResponse) GetStatus() ResourceStateStatus {
+	if x != nil {
+		return x.Status
+	}
+	return ResourceStateStatus_RESOURCE_STATE_STATUS_UNSPECIFIED
+}
+
 var File_infrapilot_controlplane_v1_resource_state_proto protoreflect.FileDescriptor
 
 const file_infrapilot_controlplane_v1_resource_state_proto_rawDesc = "" +
@@ -146,12 +250,22 @@ const file_infrapilot_controlplane_v1_resource_state_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12G\n" +
 	"\x06status\x18\x02 \x01(\x0e2/.infrapilot.controlplane.v1.ResourceStateStatusR\x06status\x12\x1a\n" +
-	"\brevision\x18\x03 \x01(\x04R\brevision*\xa4\x01\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\"\x86\x01\n" +
+	"\x1bGetResourceLifecycleRequest\x12'\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x1f\n" +
+	"\vresource_id\x18\x03 \x01(\tR\n" +
+	"resourceId\"g\n" +
+	"\x1cGetResourceLifecycleResponse\x12G\n" +
+	"\x06status\x18\x01 \x01(\x0e2/.infrapilot.controlplane.v1.ResourceStateStatusR\x06status*\xa4\x01\n" +
 	"\x13ResourceStateStatus\x12%\n" +
 	"!RESOURCE_STATE_STATUS_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cRESOURCE_STATE_STATUS_ACTIVE\x10\x01\x12\"\n" +
 	"\x1eRESOURCE_STATE_STATUS_INACTIVE\x10\x02\x12 \n" +
-	"\x1cRESOURCE_STATE_STATUS_PURGED\x10\x03B\x92\x02\n" +
+	"\x1cRESOURCE_STATE_STATUS_PURGED\x10\x032\xa6\x01\n" +
+	"\x18ResourceLifecycleService\x12\x89\x01\n" +
+	"\x14GetResourceLifecycle\x127.infrapilot.controlplane.v1.GetResourceLifecycleRequest\x1a8.infrapilot.controlplane.v1.GetResourceLifecycleResponseB\x92\x02\n" +
 	"\x1ecom.infrapilot.controlplane.v1B\x12ResourceStateProtoP\x01ZRgithub.com/bytepharaoh/infrapilot/gen/go/infrapilot/controlplane/v1;controlplanev1\xa2\x02\x03ICX\xaa\x02\x1aInfrapilot.Controlplane.V1\xca\x02\x1aInfrapilot\\Controlplane\\V1\xe2\x02&Infrapilot\\Controlplane\\V1\\GPBMetadata\xea\x02\x1cInfrapilot::Controlplane::V1b\x06proto3"
 
 var (
@@ -167,18 +281,23 @@ func file_infrapilot_controlplane_v1_resource_state_proto_rawDescGZIP() []byte {
 }
 
 var file_infrapilot_controlplane_v1_resource_state_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_infrapilot_controlplane_v1_resource_state_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_infrapilot_controlplane_v1_resource_state_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_infrapilot_controlplane_v1_resource_state_proto_goTypes = []any{
-	(ResourceStateStatus)(0),     // 0: infrapilot.controlplane.v1.ResourceStateStatus
-	(*ResourceStateChanged)(nil), // 1: infrapilot.controlplane.v1.ResourceStateChanged
+	(ResourceStateStatus)(0),             // 0: infrapilot.controlplane.v1.ResourceStateStatus
+	(*ResourceStateChanged)(nil),         // 1: infrapilot.controlplane.v1.ResourceStateChanged
+	(*GetResourceLifecycleRequest)(nil),  // 2: infrapilot.controlplane.v1.GetResourceLifecycleRequest
+	(*GetResourceLifecycleResponse)(nil), // 3: infrapilot.controlplane.v1.GetResourceLifecycleResponse
 }
 var file_infrapilot_controlplane_v1_resource_state_proto_depIdxs = []int32{
 	0, // 0: infrapilot.controlplane.v1.ResourceStateChanged.status:type_name -> infrapilot.controlplane.v1.ResourceStateStatus
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	0, // 1: infrapilot.controlplane.v1.GetResourceLifecycleResponse.status:type_name -> infrapilot.controlplane.v1.ResourceStateStatus
+	2, // 2: infrapilot.controlplane.v1.ResourceLifecycleService.GetResourceLifecycle:input_type -> infrapilot.controlplane.v1.GetResourceLifecycleRequest
+	3, // 3: infrapilot.controlplane.v1.ResourceLifecycleService.GetResourceLifecycle:output_type -> infrapilot.controlplane.v1.GetResourceLifecycleResponse
+	3, // [3:4] is the sub-list for method output_type
+	2, // [2:3] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_infrapilot_controlplane_v1_resource_state_proto_init() }
@@ -192,9 +311,9 @@ func file_infrapilot_controlplane_v1_resource_state_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_infrapilot_controlplane_v1_resource_state_proto_rawDesc), len(file_infrapilot_controlplane_v1_resource_state_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   1,
+			NumMessages:   3,
 			NumExtensions: 0,
-			NumServices:   0,
+			NumServices:   1,
 		},
 		GoTypes:           file_infrapilot_controlplane_v1_resource_state_proto_goTypes,
 		DependencyIndexes: file_infrapilot_controlplane_v1_resource_state_proto_depIdxs,

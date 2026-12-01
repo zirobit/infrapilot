@@ -81,7 +81,7 @@ lint-obs:
 	@$(ROOT)/scripts/obs-check.sh
 
 lint-docker:
-	@if command -v hadolint >/dev/null; then find $(ROOT) -name Dockerfile -not -path '*/node_modules/*' -print0 | xargs -0 -r hadolint; else echo "hadolint not installed, skipping"; fi
+	@if command -v hadolint >/dev/null; then find $(ROOT)/deploy $(ROOT)/services $(ROOT)/tests -name Dockerfile -print0 | xargs -0 -r hadolint; else echo "hadolint not installed, skipping"; fi
 
 vuln: ## govulncheck over all Go modules and the pinned tools (`tool` pattern)
 	@for m in $(GO_MODULES); do echo "govulncheck: $$m"; (cd $(ROOT)/$$m && $(GOTOOL) govulncheck ./...) || exit 1; done
@@ -90,9 +90,20 @@ vuln: ## govulncheck over all Go modules and the pinned tools (`tool` pattern)
 	@cd $(ROOT)/tools && for p in $$($(GO) list tool); do echo "govulncheck: $$p"; $(GOTOOL) govulncheck "$$p" || exit 1; done
 
 test: ## Unit tests with the race detector
+	@python3 tests/security/test_dependency_scan.py
 	@for m in $(GO_MODULES); do echo "go test: $$m"; (cd $(ROOT)/$$m && $(GO) test -race -count=1 -timeout 10m ./...) || exit 1; done
 
-test-integration: ## Integration tests against real dependencies (testcontainers; needs Docker)
+.PHONY: audit-dependencies dependency-images test-dependency-images
+audit-dependencies: ## Scan all dependency images on amd64 and arm64 for release
+	@scripts/audit-dependency-images.sh
+
+dependency-images: ## Build the maintained runtime dependency images for local use
+	@scripts/build-dependency-images.sh postgres timescaledb redis kafka keycloak grafana tempo
+
+test-dependency-images: ## Build the dependencies used by testcontainers
+	@scripts/build-dependency-images.sh postgres timescaledb redis kafka keycloak
+
+test-integration: test-dependency-images ## Integration tests against real dependencies (testcontainers; needs Docker)
 	@for m in $(GO_MODULES); do echo "go test (integration): $$m"; (cd $(ROOT)/$$m && $(GO) test -race -count=1 -p 1 -timeout 20m -tags integration ./...) || exit 1; done
 
 verify: lint test test-integration ## Everything CI runs; must stay green
@@ -104,12 +115,21 @@ secrets: ## Create .env with random local secrets, or add keys missing from an e
 	@$(ROOT)/scripts/gen-env.sh
 
 up: .env ## Start compose profiles, e.g. make up PROFILE=core,obs
-	@$(COMPOSE) $(PROFILE_FLAGS) up -d --wait --wait-timeout 180
+	@install -d -m 0755 $(ROOT)/.local-state/prometheus
+	@$(COMPOSE) $(PROFILE_FLAGS) up $(if $(filter 1,$(PREBUILT_DEPENDENCY_IMAGES)),--no-build,) -d --wait --wait-timeout 180
+	@if [[ -n "$(filter stream all,$(COMPOSE_PROFILES))" ]]; then \
+	  $(COMPOSE) --profile stream exec -T --user postgres timescaledb bash -s < $(ROOT)/scripts/upgrade-timescaledb.sh; fi
+	@if [[ -n "$(filter obs all,$(COMPOSE_PROFILES))" ]]; then \
+	  for target in 'tempo 3200 /ready' 'loki 3100 /ready' 'otel-collector 13133 /'; do \
+	    read -r svc port path <<< "$$target"; address=$$($(COMPOSE) --profile obs port "$$svc" "$$port"); \
+	    curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 --max-time 3 \
+	      "http://$$address$$path" --output /dev/null || exit 1; \
+	  done; fi
 	@if $(COMPOSE) --profile '*' ps --status running --services | grep -qx postgres; then $(MAKE) db-provision; fi
 	@$(COMPOSE) --profile '*' ps
 
 db-provision: .env ## (Re)apply Postgres roles and databases for INFRAPILOT_SERVICES (idempotent, ADR-0018)
-	@$(COMPOSE) --profile core exec -T postgres bash /docker-entrypoint-initdb.d/01-roles.sh
+	@$(COMPOSE) --profile core exec -T --user postgres postgres bash /docker-entrypoint-initdb.d/01-roles.sh
 
 down: .env ## Stop every InfraPilot compose service (VOLUMES=1 also deletes data)
 	@$(COMPOSE) --profile '*' down --remove-orphans $(if $(VOLUMES),--volumes,)
@@ -120,6 +140,12 @@ ps: .env
 logs: .env
 	@$(COMPOSE) --profile '*' logs -f --tail=100
 
+.PHONY: update-inventory
+update-inventory:
+	@scripts/telemetry-inventory.sh "$(INVENTORY_ACTION)" "$(KIND_CLUSTER)" "$(INVENTORY_NAMESPACE)" "$(INVENTORY_RELEASE)" "$(INVENTORY_SERVICE)"
+	@if $(COMPOSE) --profile obs ps --status running --services | grep -qx prometheus; then \
+	  $(COMPOSE) --profile obs kill -s HUP prometheus; fi
+
 cluster: ## Create the local kind cluster (idempotent)
 	@if $(GOTOOL) kind get clusters 2>/dev/null | grep -qx $(KIND_CLUSTER); then echo "kind cluster $(KIND_CLUSTER) exists"; \
 	 else $(GOTOOL) kind create cluster --name $(KIND_CLUSTER) --config $(ROOT)/deploy/kind/cluster.yaml --wait 120s; fi
@@ -127,18 +153,22 @@ cluster: ## Create the local kind cluster (idempotent)
 
 cluster-down: ## Delete the local kind cluster
 	@$(GOTOOL) kind delete cluster --name $(KIND_CLUSTER)
+	@$(MAKE) update-inventory INVENTORY_ACTION=remove-cluster
 
 image: ## Build the conformance image used to exercise the Helm library chart
 	@docker build -f $(ROOT)/tests/platform/conformance/Dockerfile -t $(CONFORMANCE_IMAGE) $(ROOT)
 
-deploy: image deploy-only ## Build the conformance image, install the chart (built on infrapilot-lib) into kind, run helm test
+deploy: image ## Build the conformance image, install the chart (built on infrapilot-lib) into kind, run helm test
+	@$(MAKE) deploy-only
 
 deploy-only: ## Install an already built CONFORMANCE_IMAGE (CI deploys the image it scanned) and run helm test
+	@scripts/load-kind-dependencies.sh "$(KIND_CLUSTER)" postgres
 	@$(GOTOOL) kind load docker-image $(CONFORMANCE_IMAGE) --name $(KIND_CLUSTER)
 	@kubectl --context $(KUBE_CONTEXT) create namespace $(HELM_NAMESPACE) --dry-run=client -o yaml | kubectl --context $(KUBE_CONTEXT) apply -f - >/dev/null
 	@kubectl --context $(KUBE_CONTEXT) label namespace $(HELM_NAMESPACE) --overwrite \
 	    pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted >/dev/null
 	@helm dependency update $(ROOT)/tests/helm/conformance >/dev/null
+	@$(MAKE) update-inventory INVENTORY_ACTION=add INVENTORY_NAMESPACE="$(HELM_NAMESPACE)" INVENTORY_RELEASE="$(HELM_RELEASE)" INVENTORY_SERVICE=conformance
 	@helm --kube-context $(KUBE_CONTEXT) upgrade --install $(HELM_RELEASE) $(ROOT)/tests/helm/conformance \
 	    --namespace $(HELM_NAMESPACE) --wait --timeout 180s \
 	    --set image.repository=$(firstword $(subst :, ,$(CONFORMANCE_IMAGE))) --set image.tag=$(lastword $(subst :, ,$(CONFORMANCE_IMAGE))) \
@@ -149,6 +179,7 @@ deploy-only: ## Install an already built CONFORMANCE_IMAGE (CI deploys the image
 undeploy: ## Remove the conformance release and its namespace (including the kept test database)
 	@helm --kube-context $(KUBE_CONTEXT) uninstall $(HELM_RELEASE) --namespace $(HELM_NAMESPACE) --ignore-not-found
 	@kubectl --context $(KUBE_CONTEXT) delete namespace $(HELM_NAMESPACE) --ignore-not-found --wait
+	@$(MAKE) update-inventory INVENTORY_ACTION=remove INVENTORY_NAMESPACE="$(HELM_NAMESPACE)" INVENTORY_RELEASE="$(HELM_RELEASE)"
 
 e2e: ## Verify the deployed conformance service reports traces/metrics to the obs profile (needs make up PROFILE=obs)
 	@cd $(ROOT)/tests && KUBE_CONTEXT=$(KUBE_CONTEXT) HELM_NAMESPACE=$(HELM_NAMESPACE) HELM_RELEASE=$(HELM_RELEASE) \
@@ -167,28 +198,42 @@ kind-platform: ## Install cert-manager and the internal CA issuer into kind (ide
 	@kubectl --context $(KUBE_CONTEXT) apply -f $(ROOT)/deploy/kind/cert-manager/issuers.yaml
 	@kubectl --context $(KUBE_CONTEXT) wait --for=condition=Ready clusterissuer/infrapilot-internal-ca --timeout=120s
 
-kind-deps: ## Install PostgreSQL, Redis and Keycloak for the services into kind (kind only; idempotent)
+kind-deps: ## Install the database, identity and messaging dependencies into kind
+	@scripts/load-kind-dependencies.sh "$(KIND_CLUSTER)" postgres timescaledb redis kafka keycloak
 	@kubectl --context $(KUBE_CONTEXT) create namespace $(SERVICES_NAMESPACE) --dry-run=client -o yaml | kubectl --context $(KUBE_CONTEXT) apply -f - >/dev/null
 	@kubectl --context $(KUBE_CONTEXT) label namespace $(SERVICES_NAMESPACE) --overwrite \
 	    pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted >/dev/null
 	@kubectl --context $(KUBE_CONTEXT) create namespace $(DEPS_NAMESPACE) --dry-run=client -o yaml | kubectl --context $(KUBE_CONTEXT) apply -f - >/dev/null
 	@kubectl --context $(KUBE_CONTEXT) label namespace $(DEPS_NAMESPACE) --overwrite pod-security.kubernetes.io/enforce=baseline >/dev/null
+	@strategy=$$(kubectl --context $(KUBE_CONTEXT) -n $(DEPS_NAMESPACE) get deployment keycloak --ignore-not-found -o jsonpath='{.spec.strategy.type}') || exit 1; \
+	  if [[ "$$strategy" == RollingUpdate ]]; then \
+	    kubectl --context $(KUBE_CONTEXT) -n $(DEPS_NAMESPACE) patch deployment keycloak --type=merge \
+	      -p '{"spec":{"strategy":{"type":"Recreate","rollingUpdate":null}}}'; fi
 	@helm --kube-context $(KUBE_CONTEXT) upgrade --install infrapilot-deps $(ROOT)/deploy/kind/deps --namespace $(DEPS_NAMESPACE) \
 	    --set servicesNamespace=$(SERVICES_NAMESPACE) --set otlp.endpoint=$(OTLP_ENDPOINT) --wait --timeout 600s
-	@kubectl --context $(KUBE_CONTEXT) -n $(DEPS_NAMESPACE) exec statefulset/postgres -- \
-	    bash /docker-entrypoint-initdb.d/01-roles.sh >/dev/null
+	@for server in postgres timescaledb; do \
+	  kubectl --context $(KUBE_CONTEXT) -n $(DEPS_NAMESPACE) exec -i statefulset/$$server -- \
+	    bash -s < $(ROOT)/deploy/kind/deps/files/01-roles.sh >/dev/null || exit 1; \
+	done
+	@kubectl --context $(KUBE_CONTEXT) -n $(DEPS_NAMESPACE) exec -i statefulset/timescaledb -- \
+	    bash -s < $(ROOT)/deploy/kind/deps/files/02-streamprocessor.sh >/dev/null
+	@kubectl --context $(KUBE_CONTEXT) -n $(DEPS_NAMESPACE) exec -i statefulset/timescaledb -- \
+	    bash -s -- streamprocessor < $(ROOT)/scripts/upgrade-timescaledb.sh
+	@scripts/refresh-kind-db-clients.sh "$(KUBE_CONTEXT)" "$(SERVICES_NAMESPACE)"
 
 images: ## Build the service images (tag: git revision)
 	@for s in $(SERVICES); do docker build -q -f $(ROOT)/services/$$s/Dockerfile --build-arg REVISION=$(GIT_REV) \
-	    -t infrapilot/$$s:$(SERVICE_TAG) $(ROOT) >/dev/null && echo "built infrapilot/$$s:$(SERVICE_TAG)"; done
+	    -t infrapilot/$$s:$(SERVICE_TAG) $(ROOT) >/dev/null || exit 1; echo "built infrapilot/$$s:$(SERVICE_TAG)"; done
 
-deploy-services: images deploy-services-only ## Build, load and install the services into kind, then run their helm tests (needs kind-platform kind-deps)
+deploy-services: images ## Build, load and install the services into kind, then run their helm tests (needs kind-platform kind-deps)
+	@$(MAKE) deploy-services-only
 
 deploy-services-only: ## Load already built infrapilot/<service>:SERVICE_TAG images (CI deploys the images it scanned) and install them
 	@$(if $(OTLP_EGRESS_CIDR),,$(error cannot resolve $(OTLP_ENDPOINT) from the kind node: services would lose telemetry egress))
 	@for s in $(SERVICES); do \
 	  $(GOTOOL) kind load docker-image infrapilot/$$s:$(SERVICE_TAG) --name $(KIND_CLUSTER) >/dev/null && \
 	  helm dependency update $(ROOT)/deploy/helm/$$s >/dev/null && \
+	  $(MAKE) update-inventory INVENTORY_ACTION=add INVENTORY_NAMESPACE="$(SERVICES_NAMESPACE)" INVENTORY_RELEASE="$$s" INVENTORY_SERVICE="$$s" && \
 	  helm --kube-context $(KUBE_CONTEXT) upgrade --install $$s $(ROOT)/deploy/helm/$$s --namespace $(SERVICES_NAMESPACE) \
 	    -f $(ROOT)/deploy/kind/values/$$s.yaml --set image.tag=$(SERVICE_TAG) \
 	    --set 'networkPolicy.egress.extraRules[0].to[0].ipBlock.cidr=$(OTLP_EGRESS_CIDR)' --set 'networkPolicy.egress.extraRules[0].ports[0].port=4317' \
@@ -221,7 +266,8 @@ load-smoke: ## k6 smoke test against the services on kind: p99 < 300 ms at 200 r
 	  k6 run --summary-export $(LOAD_EVIDENCE)/k6-smoke-summary.json $(ROOT)/tests/load/smoke.js
 
 undeploy-services: ## Remove the services and their dependencies from kind
-	@for s in $(SERVICES); do helm --kube-context $(KUBE_CONTEXT) uninstall $$s --namespace $(SERVICES_NAMESPACE) --ignore-not-found; done
+	@for s in $(SERVICES); do helm --kube-context $(KUBE_CONTEXT) uninstall $$s --namespace $(SERVICES_NAMESPACE) --ignore-not-found && \
+	  $(MAKE) update-inventory INVENTORY_ACTION=remove INVENTORY_NAMESPACE="$(SERVICES_NAMESPACE)" INVENTORY_RELEASE="$$s" || exit 1; done
 	@helm --kube-context $(KUBE_CONTEXT) uninstall infrapilot-deps --namespace $(DEPS_NAMESPACE) --ignore-not-found
 
 clean: ## Remove build artefacts

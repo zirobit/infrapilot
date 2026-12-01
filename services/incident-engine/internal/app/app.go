@@ -4,17 +4,19 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/metric"
 
+	checks "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/checks/v1"
 	cp "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/controlplane/v1"
 	api "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/incidents/v1"
 	"github.com/bytepharaoh/infrapilot/pkg/amqp"
 	lifecycle "github.com/bytepharaoh/infrapilot/pkg/app"
 	"github.com/bytepharaoh/infrapilot/pkg/config"
+	"github.com/bytepharaoh/infrapilot/pkg/grpcclient"
 	"github.com/bytepharaoh/infrapilot/pkg/kafka"
 	"github.com/bytepharaoh/infrapilot/pkg/servicehost"
 	"github.com/bytepharaoh/infrapilot/services/incident-engine/internal/store"
@@ -24,10 +26,11 @@ import (
 // Config contains broker, database and service settings.
 type Config struct {
 	servicehost.Settings
-	Brokers   []string `env:"KAFKA_BROKERS" envSeparator:"," envDefault:""`
-	KafkaCA   string   `env:"KAFKA_CA_FILE" envDefault:""`
-	KafkaCert string   `env:"KAFKA_CERT_FILE" envDefault:""`
-	KafkaKey  string   `env:"KAFKA_KEY_FILE" envDefault:""`
+	Runner    config.GRPCClient `envPrefix:"CHECK_RUNNER_"`
+	Brokers   []string          `env:"KAFKA_BROKERS" envSeparator:"," envDefault:""`
+	KafkaCA   string            `env:"KAFKA_CA_FILE" envDefault:""`
+	KafkaCert string            `env:"KAFKA_CERT_FILE" envDefault:""`
+	KafkaKey  string            `env:"KAFKA_KEY_FILE" envDefault:""`
 }
 
 // Serve starts the service and drains its workers on shutdown.
@@ -38,6 +41,53 @@ func Serve(ctx context.Context, c Config) error {
 	cfg := kafka.Config{Brokers: c.Brokers, ClientID: "incident-engine", CAFile: c.KafkaCA, CertFile: c.KafkaCert, KeyFile: c.KafkaKey}
 	return servicehost.Run(ctx, c.Settings, "infrapilot.incidents.v1.IncidentService", func(h *servicehost.Host) error {
 		db, batch := store.Store{Pool: h.Tenant}, store.Store{Pool: h.Batch}
+		runner, err := grpcclient.New(c.Runner, c.Environment, grpcclient.WithLogger(h.Log), grpcclient.WithUpstream("check-runner"), grpcclient.WithTracerProvider(h.Telemetry.TracerProvider()), grpcclient.WithMeterProvider(h.Telemetry.MeterProvider()))
+		if err != nil {
+			return fmt.Errorf("check lifecycle client: %w", err)
+		}
+		h.App.Add(lifecycle.Closer("check-lifecycle", func(context.Context) error { return runner.Close() }))
+		inventory := cp.NewResourceLifecycleServiceClient(h.Control)
+		checksClient := checks.NewCheckLifecycleServiceClient(runner)
+		db.ResourceStatus = func(ctx context.Context, r store.ResourceChange) (cp.ResourceStateStatus, error) {
+			bounded, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			resp, e := inventory.GetResourceLifecycle(bounded, &cp.GetResourceLifecycleRequest{OrganizationId: r.Org.String(), ProjectId: r.Project.String(), ResourceId: r.Resource.String()})
+			if e != nil {
+				return 0, e
+			}
+			switch state := resp.GetStatus(); state {
+			case cp.ResourceStateStatus_RESOURCE_STATE_STATUS_ACTIVE, cp.ResourceStateStatus_RESOURCE_STATE_STATUS_INACTIVE, cp.ResourceStateStatus_RESOURCE_STATE_STATUS_PURGED:
+				return state, nil
+			default:
+				return 0, errors.New("invalid authoritative resource status")
+			}
+		}
+		db.CheckStatus = func(ctx context.Context, r store.CheckChange) (*checks.CheckLifecycle, error) {
+			bounded, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			resp, e := checksClient.GetCheckLifecycle(bounded, &checks.GetCheckLifecycleRequest{OrganizationId: r.Org.String(), ProjectId: r.Project.String(), CheckId: r.Check.String()})
+			if e != nil {
+				return nil, e
+			}
+			return resp.GetState(), nil
+		}
+		db.VerifyBinding = func(ctx context.Context, r store.Rule) (bool, error) {
+			status, e := db.ResourceStatus(ctx, store.ResourceChange{Org: r.Organization, Project: r.Project, Resource: r.Resource})
+			if e != nil || status != cp.ResourceStateStatus_RESOURCE_STATE_STATUS_ACTIVE {
+				return false, e
+			}
+			check, e := db.CheckStatus(ctx, store.CheckChange{Org: r.Organization, Project: r.Project, Check: r.Check})
+			if e != nil {
+				return false, e
+			}
+			// #nosec G115 -- positive binding version is enforced by the incident schema.
+			return check.GetActive() && check.GetCheckId() == r.Check.String() && check.GetProjectId() == r.Project.String() && check.GetResourceId() == r.Resource.String() && check.GetBindingVersion() == uint64(r.BindingVersion), nil
+		}
+		h.App.Add(lifecycle.Func("binding-reconciliation", func(ctx context.Context) error {
+			return servicehost.Retry(ctx, h.Log, "binding-reconciliation", func(ctx context.Context) error {
+				return servicehost.Periodic(ctx, 5*time.Second, func(ctx context.Context) error { return db.Reconcile(ctx, batch) })
+			})
+		}, nil))
 		api.RegisterIncidentServiceServer(h.RPC.Registrar(), &transport.Server{DB: db, CP: cp.NewAuthorizationServiceClient(h.Control)})
 		meter := h.Telemetry.Meter("incident-engine")
 		count, err := meter.Int64ObservableGauge("incident_outbox_pending")
@@ -90,16 +140,7 @@ func Serve(ctx context.Context, c Config) error {
 		}, nil))
 		h.App.Add(lifecycle.Func("retention", func(ctx context.Context) error {
 			return servicehost.Retry(ctx, h.Log, "incident-retention", func(ctx context.Context) error {
-				return servicehost.Periodic(ctx, time.Hour, func(ctx context.Context) error {
-					return batch.Pool.WithSystemTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-						for _, stmt := range []string{`DELETE FROM incident_resources WHERE (organization_id,resource_id) IN (SELECT organization_id,resource_id FROM incident_resources WHERE NOT active AND changed_at<now()-interval '400 days' LIMIT 10000)`, `DELETE FROM incident_outbox WHERE id IN (SELECT id FROM incident_outbox WHERE sent_at<now()-interval '7 days' LIMIT 10000)`, `DELETE FROM incident_timeline WHERE (organization_id,incident_id,revision) IN (SELECT organization_id,incident_id,revision FROM incident_timeline WHERE changed_at<now()-interval '400 days' LIMIT 10000)`, `DELETE FROM alert_rules WHERE (organization_id,id) IN (SELECT organization_id,rule_id FROM incident_cursors WHERE state IN ('','resolved') AND observed_at<now()-interval '400 days' LIMIT 10000)`} {
-							if _, e := tx.Exec(ctx, stmt); e != nil {
-								return e
-							}
-						}
-						return nil
-					})
-				})
+				return servicehost.Periodic(ctx, time.Hour, batch.Prune)
 			})
 		}, nil))
 		return nil

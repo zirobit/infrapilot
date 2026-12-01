@@ -14,13 +14,14 @@ import (
 
 // Purge trims post-aggregation state and acknowledged outbox entries. Timescale owns raw chunk retention.
 func Purge(ctx context.Context, pool *postgres.Pool, logger *slog.Logger) error {
-	if !pool.BypassesRLS() {
+	if !pool.IsBatchRole() {
 		return errors.New("stream purge requires the database batch role")
 	}
 	jobs := []struct {
 		table string
 		run   func(*db.Queries, context.Context) (int64, error)
 	}{
+		{"check_resource_rollups", (*db.Queries).PruneResourceRollups},
 		{"check_rollups", (*db.Queries).PruneCheckRollups},
 		{"metric_rollups", (*db.Queries).PruneMetricRollups},
 		{"threshold_state", (*db.Queries).PruneThresholdState},

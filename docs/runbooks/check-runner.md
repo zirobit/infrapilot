@@ -38,3 +38,9 @@ Inspect `checkrunner_fenced_completions_total` after pod restarts or a database 
 number may reflect reclaimed leases; sustained growth needs a worker and database latency trace.
 For a suspected SSRF attempt, review sanitized probe result codes and check the service egress
 policy. Probe results never include response bodies or raw connection error strings.
+
+## Binding publication and orphan checks
+
+The outbox backlog gauges include unsent probe results and check binding changes. If checks move or retire while their incidents stay open, inspect the oldest pending row in `check_binding_outbox` and the read-committed consumer lag on `checks.lifecycle.v1`. Verify that every runner replica uses the same `KAFKA_DEPLOYMENT_ID` and that the Kafka principal can use its transactional ID. The incident engine also needs mTLS access to the runner’s `GetCheckLifecycle` method.
+
+A soft-deleted resource keeps its check definitions during recovery. A permanent inventory retirement frees their quota once the broker commits the terminal event and tombstone. Pending updates coalesce per check. During a broker outage the runner keeps disabled checks and unacknowledged retirements within the organization quota. After a compacted-topic rebuild the runner verifies missing scopes against control-plane. If quota stays occupied, inspect the `resource-retirement` worker logs and its `GetResourceLifecycle` permission. A failed lookup preserves the definitions for retry.

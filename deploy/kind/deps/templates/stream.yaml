@@ -38,8 +38,7 @@ spec:
               valueFrom: {secretKeyRef: {name: deps-credentials, key: postgres-password}}
             - name: KEYCLOAK_DB_PASSWORD
               valueFrom: {secretKeyRef: {name: deps-credentials, key: keycloak-db-password}}
-            - name: INFRAPILOT_SERVICE_DB_PASSWORD
-              valueFrom: {secretKeyRef: {name: deps-credentials, key: service-db-password}}
+            - {name: INFRAPILOT_DB_ROLE_DIR, value: /run/db-roles}
             - {name: INFRAPILOT_SERVICES, value: streamprocessor}
             - {name: TIMESCALEDB_TELEMETRY, value: "off"}
             - {name: NO_TS_TUNE, value: "true"}
@@ -55,9 +54,20 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL], add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]}
           volumeMounts:
+            - {name: role-passwords, mountPath: /run/db-roles, readOnly: true}
             - {name: data, mountPath: /var/lib/postgresql/data}
             - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
       volumes:
+        - name: role-passwords
+          secret:
+            secretName: deps-credentials
+            defaultMode: 0440
+            items:
+              {{- range $db := list "streamprocessor" }}
+              {{- range $role := list "app" "batch" "migrator" "reader" }}
+              - {key: {{ $db }}-{{ $role }}-password, path: {{ $db }}_{{ $role }}}
+              {{- end }}
+              {{- end }}
         - name: init
           configMap: {name: timescaledb-init, defaultMode: 0550}
   volumeClaimTemplates:

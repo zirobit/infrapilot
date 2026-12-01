@@ -68,7 +68,7 @@ var ErrPurgeNeedsBatchRole = errors.New("store: purge must run as the <svc>_batc
 // at most PurgeBatchSize rows and commits on its own; an interrupted run resumes on the next schedule. report is
 // called after every batch (metrics) and may be nil.
 func Purge(ctx context.Context, pool *postgres.Pool, report func(table string, rows int64)) (map[string]int64, error) {
-	if !pool.BypassesRLS() {
+	if !pool.IsBatchRole() {
 		return nil, ErrPurgeNeedsBatchRole
 	}
 	p := purger{pool: pool, deleted: map[string]int64{}, report: report}

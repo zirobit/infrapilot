@@ -11,7 +11,7 @@
 | Check results (raw) | stream-processor | TimescaleDB `check_results` hypertable | yes | 7d raw, 90d 5-min rollups | eventual (≤10 s) |
 | Host & app metrics | stream-processor | TimescaleDB `metrics` hypertable | yes | 7d raw, 30d 1-min, 400d 1-h rollups | eventual |
 | Logs, spans, raw events | stream-processor | ClickHouse (`logs`, `spans`, `events`) | yes | 14d (TTL), archive to S3 optional | eventual |
-| Alert rules, incidents, timeline | incident-engine | PostgreSQL `incidents` | yes | 400d | strong |
+| Alert rules, incidents, timeline | incident-engine | PostgreSQL `incidents` | yes | timeline 400d, active incidents until resolution, disabled rule settings until re-enabled or 400d after permanent check deletion | strong |
 | Channels, routes, delivery attempts | notification-service | PostgreSQL `notifications` | yes | attempts 30d | strong |
 | Agents, certs metadata, heartbeats (last) | agent-manager | PostgreSQL `agents` | yes | until deleted | strong |
 | Workflows, approvals, audit log | workflow-engine | PostgreSQL `workflows` | yes | audit 400d, append-only | strong |
@@ -46,6 +46,7 @@ All topics: replication factor 3 (prod), `min.insync.replicas=2`, producers `ack
 
 | Topic | Key | Partitions (prod) | Retention | Producer → Consumers |
 |---|---|---|---|---|
+| `checks.lifecycle.v1` | `org_id/check_id` | 12 | compacted with 7d deletion tombstones | check-runner → incident-engine |
 | `check.results.v1` | `org_id/check_id` | 24 | 3d | check-runner → stream-processor, incident-engine |
 | `telemetry.metrics.v1` | `org_id/resource_id` | 48 | 1d | ingestion → stream-processor |
 | `telemetry.logs.v1` | `org_id/resource_id` | 48 | 1d | ingestion → stream-processor |

@@ -185,7 +185,7 @@ func startRedis(t *testing.T) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	container, err := tcredis.Run(ctx, "redis:7.4-alpine")
+	container, err := tcredis.Run(ctx, "localhost/infrapilot-deps/redis:7.4.12-r1")
 	if container != nil {
 		testcontainers.CleanupContainer(t, container)
 	}

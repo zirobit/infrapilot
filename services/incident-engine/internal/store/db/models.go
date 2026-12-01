@@ -21,6 +21,18 @@ type AlertRule struct {
 	UpdatedAt      time.Time
 }
 
+type IncidentCheck struct {
+	OrganizationID  uuid.UUID
+	CheckID         uuid.UUID
+	ProjectID       uuid.UUID
+	ResourceID      uuid.UUID
+	BindingVersion  int64
+	Active          bool
+	ChangedAt       time.Time
+	AuthoritativeAt *time.Time
+	Deleted         bool
+}
+
 type IncidentCursor struct {
 	OrganizationID uuid.UUID
 	RuleID         uuid.UUID
@@ -29,6 +41,8 @@ type IncidentCursor struct {
 	Revision       int64
 	ObservedAt     *time.Time
 	ChangedAt      time.Time
+	VerifiedAt     *time.Time
+	BindingVersion int64
 }
 
 type IncidentOutbox struct {
@@ -49,6 +63,7 @@ type IncidentResource struct {
 	Revision       int64
 	Active         bool
 	ChangedAt      time.Time
+	VerifiedAt     time.Time
 }
 
 type IncidentTimeline struct {

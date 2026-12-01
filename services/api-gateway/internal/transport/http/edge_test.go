@@ -93,7 +93,7 @@ func TestCORS(t *testing.T) {
 			r.Header.Set("Origin", origin)
 		}
 		if method == http.MethodOptions {
-			r.Header.Set("Access-Control-Request-Method", "POST")
+			r.Header.Set("Access-Control-Request-Method", "PUT")
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -103,6 +103,14 @@ func TestCORS(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, ok.Code)
 	require.Equal(t, "https://app.example", ok.Header().Get("Access-Control-Allow-Origin"))
 	require.Contains(t, ok.Header().Get("Access-Control-Allow-Headers"), "Idempotency-Key")
+	spec, err := api.GetSpec()
+	require.NoError(t, err)
+	allowed := strings.Split(ok.Header().Get("Access-Control-Allow-Methods"), ", ")
+	for path, item := range spec.Paths.Map() {
+		for method := range item.Operations() {
+			require.Contains(t, allowed, method, "%s %s must support browser preflight", method, path)
+		}
+	}
 	evil := do("https://evil.example", http.MethodGet)
 	require.Empty(t, evil.Header().Get("Access-Control-Allow-Origin"))
 	require.Equal(t, "Origin", evil.Header().Get("Vary"), "caches must key on Origin either way")

@@ -68,7 +68,7 @@ func DecodeCheck(env *eventsv1.Envelope, key string, now time.Time) (domain.Chec
 		return domain.Check{}, errors.New("check result routing key mismatch")
 	}
 	if result.GetScheduledAt().CheckValid() != nil || result.GetObservedAt().CheckValid() != nil ||
-		result.GetLeaseEpoch() == 0 || result.GetLeaseEpoch() > math.MaxInt64 ||
+		result.GetBindingVersion() > math.MaxInt64 || result.GetLeaseEpoch() == 0 || result.GetLeaseEpoch() > math.MaxInt64 ||
 		result.GetDurationMs() < 0 || !finite(result.GetDurationMs()) ||
 		len(env.GetPayload().GetValue()) > 16<<10 {
 		return domain.Check{}, errors.New("invalid check result fields")

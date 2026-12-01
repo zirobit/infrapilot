@@ -1,0 +1,114 @@
+name: dependency images
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      export_images:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    outputs:
+      images: ${{ steps.inventory.outputs.images }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.work
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4
+        with:
+          version: v3.19.0
+      - run: python3 tests/security/test_dependency_scan.py
+      - id: inventory
+        run: |
+          set -o pipefail
+          images=$(scripts/dependency-images.sh | jq -Rsc 'split("\n") | map(select(length > 0))')
+          jq -e 'length > 0 and all(.[]; test("@sha256:[a-f0-9]{64}$|^localhost/infrapilot-deps/[a-z0-9-]+:[a-zA-Z0-9.-]+-r[0-9]+$"))' <<< "$images"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+  scan:
+    needs: inventory
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.inventory.outputs.images) }}
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Reserve space for the cold Go backend build
+        if: startsWith(matrix.image, 'localhost/infrapilot-deps/grafana:') || startsWith(matrix.image, 'localhost/infrapilot-deps/tempo:')
+        run: |
+          # These disposable Linux runners do not build Android targets. The
+          # source, module cache and compiler objects can exceed 20 GiB together.
+          free_kib=$(df -Pk /var/lib/docker | awk 'END {print $4}')
+          if (( free_kib < 25 * 1024 * 1024 )); then
+            sudo rm -rf /usr/local/lib/android/sdk
+          fi
+          df -h /var/lib/docker
+      - name: Build the maintained image on the native runner
+        if: startsWith(matrix.image, 'localhost/infrapilot-deps/')
+        env:
+          REF: ${{ matrix.image }}
+        run: |
+          service=${REF#localhost/infrapilot-deps/}
+          service=${service%%:*}
+          docker build --tag "$REF" "deploy/images/$service"
+      - name: Pull the pinned upstream image
+        if: "!startsWith(matrix.image, 'localhost/infrapilot-deps/')"
+        env:
+          REF: ${{ matrix.image }}
+        run: docker pull "$REF"
+      - name: Save the native image under review
+        env:
+          REF: ${{ matrix.image }}
+        run: |
+          case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) exit 1 ;; esac
+          docker image save --platform "linux/$arch" -o "$RUNNER_TEMP/dependency.tar" "$REF"
+          echo "SCAN_ARCH=$arch" >> "$GITHUB_ENV"
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        env:
+          TRIVY_IGNOREFILE: /dev/null
+          TRIVY_LIST_ALL_PKGS: 'true'
+        with:
+          input: ${{ runner.temp }}/dependency.tar
+          version: v0.76.2
+          scanners: vuln
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          format: json
+          output: dependency-scan.json
+          exit-code: '0'
+          ignore-unfixed: false
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dependency-scan-${{ strategy.job-index }}-${{ matrix.runner }}
+          path: dependency-scan.json
+          if-no-files-found: error
+      - name: Verify the native artifact and every high or critical finding
+        env:
+          REF: ${{ matrix.image }}
+        run: |
+          python3 scripts/check-dependency-scan.py dependency-scan.json "$REF" "$SCAN_ARCH" --archive "$RUNNER_TEMP/dependency.tar"
+      - name: Prepare the tested runtime image for Linux integration
+        if: inputs.export_images && matrix.runner == 'ubuntu-24.04' && startsWith(matrix.image, 'localhost/infrapilot-deps/')
+        env:
+          REF: ${{ matrix.image }}
+        run: |
+          service=${REF#localhost/infrapilot-deps/}
+          mkdir -p "$RUNNER_TEMP/scanned-images"
+          mv "$RUNNER_TEMP/dependency.tar" "$RUNNER_TEMP/scanned-images/${service%%:*}.tar"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.export_images && matrix.runner == 'ubuntu-24.04' && startsWith(matrix.image, 'localhost/infrapilot-deps/')
+        with:
+          name: dependency-runtime-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/scanned-images/*.tar
+          retention-days: 1
+          if-no-files-found: error

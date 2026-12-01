@@ -21,6 +21,8 @@ kind: Deployment
 metadata:
   name: keycloak
 spec:
+  # A release upgrade can migrate the Keycloak database schema.
+  strategy: {type: Recreate}
   replicas: 1
   selector:
     matchLabels: {app: keycloak}

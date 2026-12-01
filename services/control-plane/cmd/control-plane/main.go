@@ -19,6 +19,7 @@ import (
 	"github.com/bytepharaoh/infrapilot/pkg/config"
 	"github.com/bytepharaoh/infrapilot/pkg/kafka"
 	"github.com/bytepharaoh/infrapilot/pkg/log"
+	"github.com/bytepharaoh/infrapilot/pkg/postgres"
 	"github.com/bytepharaoh/infrapilot/services/control-plane/internal/app"
 )
 
@@ -36,6 +37,7 @@ type Config struct {
 	EdgeIdentities []string `env:"EDGE_IDENTITIES" envSeparator:"," envDefault:""`
 	// IngestionIdentities are allowed to bind telemetry credentials to resources (ADR-0029).
 	IngestionIdentities []string      `env:"INGESTION_IDENTITIES" envSeparator:"," envDefault:""`
+	LifecycleReaders    []string      `env:"RESOURCE_LIFECYCLE_IDENTITIES" envSeparator:"," envDefault:""`
 	PermissionCheckers  []string      `env:"PERMISSION_CHECK_IDENTITIES" envSeparator:"," envDefault:""`
 	DelegatedReaders    []string      `env:"DELEGATED_READER_IDENTITIES" envSeparator:"," envDefault:""`
 	KafkaBrokers        []string      `env:"KAFKA_BROKERS" envSeparator:"," envDefault:""`
@@ -49,11 +51,11 @@ type Config struct {
 
 // Validate checks settings shared by every mode; mode-specific requirements are checked by the mode.
 func (c *Config) Validate() error {
-	errs := []error{c.Common.Validate()}
+	errs := []error{c.Common.Validate(), postgres.ValidateTransport(c.Environment, c.DatabaseURL, c.BatchDatabaseURL, c.MigrationDatabaseURL)}
 	if c.DBMaxConns < 1 || c.DBMaxConns > 100 {
 		errs = append(errs, errors.New("DB_MAX_CONNS must be between 1 and 100"))
 	}
-	for _, id := range slices.Concat(c.EdgeIdentities, c.IngestionIdentities, c.DelegatedReaders, c.PermissionCheckers) {
+	for _, id := range slices.Concat(c.EdgeIdentities, c.IngestionIdentities, c.DelegatedReaders, c.PermissionCheckers, c.LifecycleReaders) {
 		if !strings.HasPrefix(id, "spiffe://") {
 			errs = append(errs, fmt.Errorf("identity %q must be a spiffe:// URI", id))
 		}
@@ -92,7 +94,7 @@ func run(args []string) error {
 		Common: cfg.Common, LogConfig: logCfg, Logger: logger,
 		DatabaseURL: cfg.DatabaseURL, MigrationDatabaseURL: cfg.MigrationDatabaseURL, BatchDatabaseURL: cfg.BatchDatabaseURL,
 		DBMaxConns: cfg.DBMaxConns, EdgeIdentities: cfg.EdgeIdentities, IngestionIdentities: cfg.IngestionIdentities,
-		PermissionCheckers: cfg.PermissionCheckers, DelegatedReaders: cfg.DelegatedReaders, KafkaDeploymentID: cfg.KafkaDeploymentID,
+		LifecycleReaders: cfg.LifecycleReaders, PermissionCheckers: cfg.PermissionCheckers, DelegatedReaders: cfg.DelegatedReaders, KafkaDeploymentID: cfg.KafkaDeploymentID,
 		Kafka: kafka.Config{Brokers: cfg.KafkaBrokers, ClientID: cfg.ServiceName,
 			CAFile: cfg.KafkaCAFile, CertFile: cfg.KafkaCertFile, KeyFile: cfg.KafkaKeyFile},
 	}

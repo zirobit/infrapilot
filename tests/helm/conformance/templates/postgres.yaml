@@ -52,9 +52,16 @@ data:
     #!/bin/sh
     # Values are psql variables, never spliced into SQL; failing statements are not logged.
     set -eu
-    psql -v ON_ERROR_STOP=1 -X -q --username "$POSTGRES_USER" --dbname postgres \
-      -v mpw="$MIGRATOR_PASSWORD" -v apw="$APP_PASSWORD" <<'SQL'
+    psql -v ON_ERROR_STOP=1 -X -q --username "$POSTGRES_USER" --dbname postgres <<'SQL'
     SET log_min_error_statement = panic;
+    SET log_statement = 'none';
+    SET log_min_duration_statement = -1;
+    SET log_min_duration_sample = -1;
+    SET log_transaction_sample_rate = 0;
+    SET log_duration = off;
+    SET pg_stat_statements.track_utility = off;
+    \getenv mpw MIGRATOR_PASSWORD
+    \getenv apw APP_PASSWORD
     CREATE ROLE conformance_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'mpw';
     CREATE ROLE conformance_app      LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'apw';
     ALTER ROLE conformance_app SET statement_timeout = '30s';

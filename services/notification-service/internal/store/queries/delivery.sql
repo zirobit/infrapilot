@@ -11,5 +11,5 @@ WHERE c.organization_id = sqlc.arg(organization_id) AND c.project_id = sqlc.arg(
 
 -- name: PendingDeliveryChannels :many
 SELECT channel_id FROM delivery_attempts
-WHERE organization_id = $1 AND incident_id = $2 AND revision = $3 AND status <> 'sent'
+WHERE organization_id = $1 AND incident_id = $2 AND revision = $3 AND status IN ('pending','rejected')
 ORDER BY channel_id;

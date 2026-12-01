@@ -13,6 +13,51 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const ackBindingBatch = `-- name: AckBindingBatch :exec
+DELETE FROM check_binding_outbox WHERE nonce = ANY($1::uuid[])
+`
+
+func (q *Queries) AckBindingBatch(ctx context.Context, nonces []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, ackBindingBatch, nonces)
+	return err
+}
+
+const bindingBatch = `-- name: BindingBatch :many
+SELECT sequence, nonce, organization_id, project_id, resource_id, check_id, binding_version, active, deleted, captured_at, trace_parent FROM check_binding_outbox ORDER BY sequence LIMIT 128
+`
+
+func (q *Queries) BindingBatch(ctx context.Context) ([]CheckBindingOutbox, error) {
+	rows, err := q.db.Query(ctx, bindingBatch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CheckBindingOutbox{}
+	for rows.Next() {
+		var i CheckBindingOutbox
+		if err := rows.Scan(
+			&i.Sequence,
+			&i.Nonce,
+			&i.OrganizationID,
+			&i.ProjectID,
+			&i.ResourceID,
+			&i.CheckID,
+			&i.BindingVersion,
+			&i.Active,
+			&i.Deleted,
+			&i.CapturedAt,
+			&i.TraceParent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimChecks = `-- name: ClaimChecks :many
 WITH due AS MATERIALIZED (
     SELECT d.id, d.next_run_at
@@ -37,7 +82,7 @@ WITH due AS MATERIALIZED (
 UPDATE checks c SET lease_owner = $1::uuid, lease_epoch = c.lease_epoch + 1,
     lease_until = now() + (c.timeout_seconds + 5) * interval '1 second'
 FROM due WHERE c.id = due.id
-RETURNING c.id, c.organization_id, c.project_id, c.resource_id, c.kind, c.target, c.port, c.interval_seconds, c.timeout_seconds, c.enabled, c.max_duration_ms, c.min_tls_days, c.threshold_version, c.created_at, c.updated_at, c.next_run_at, c.lease_owner, c.lease_until, c.lease_epoch, c.last_outcome, c.last_observed_at
+RETURNING c.id, c.organization_id, c.project_id, c.resource_id, c.kind, c.target, c.port, c.interval_seconds, c.timeout_seconds, c.enabled, c.max_duration_ms, c.min_tls_days, c.threshold_version, c.created_at, c.updated_at, c.next_run_at, c.lease_owner, c.lease_until, c.lease_epoch, c.last_outcome, c.last_observed_at, c.binding_version
 `
 
 type ClaimChecksParams struct {
@@ -83,6 +128,7 @@ func (q *Queries) ClaimChecks(ctx context.Context, arg ClaimChecksParams) ([]Che
 			&i.LeaseEpoch,
 			&i.LastOutcome,
 			&i.LastObservedAt,
+			&i.BindingVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -153,14 +199,15 @@ func (q *Queries) CompleteCheck(ctx context.Context, arg CompleteCheckParams) (i
 }
 
 const countChecks = `-- name: CountChecks :one
-SELECT count(*) FROM checks WHERE organization_id = $1
+SELECT ((SELECT count(*) FROM checks c WHERE c.organization_id = $1::uuid) +
+    (SELECT count(*) FROM check_binding_outbox o WHERE o.organization_id = $1::uuid AND o.deleted))::bigint AS total
 `
 
 func (q *Queries) CountChecks(ctx context.Context, organizationID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countChecks, organizationID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var total int64
+	err := row.Scan(&total)
+	return total, err
 }
 
 const createCheck = `-- name: CreateCheck :one
@@ -169,7 +216,7 @@ INSERT INTO checks (id, organization_id, project_id, resource_id, kind, target, 
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11, $12,
     now() + $13::integer * interval '1 millisecond')
-RETURNING id, organization_id, project_id, resource_id, kind, target, port, interval_seconds, timeout_seconds, enabled, max_duration_ms, min_tls_days, threshold_version, created_at, updated_at, next_run_at, lease_owner, lease_until, lease_epoch, last_outcome, last_observed_at
+RETURNING id, organization_id, project_id, resource_id, kind, target, port, interval_seconds, timeout_seconds, enabled, max_duration_ms, min_tls_days, threshold_version, created_at, updated_at, next_run_at, lease_owner, lease_until, lease_epoch, last_outcome, last_observed_at, binding_version
 `
 
 type CreateCheckParams struct {
@@ -227,6 +274,7 @@ func (q *Queries) CreateCheck(ctx context.Context, arg CreateCheckParams) (Check
 		&i.LeaseEpoch,
 		&i.LastOutcome,
 		&i.LastObservedAt,
+		&i.BindingVersion,
 	)
 	return i, err
 }
@@ -249,6 +297,24 @@ func (q *Queries) DeleteCheck(ctx context.Context, arg DeleteCheckParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const deletePurgedResourceChecks = `-- name: DeletePurgedResourceChecks :execrows
+DELETE FROM checks WHERE organization_id = $1 AND project_id = $2 AND resource_id = $3
+`
+
+type DeletePurgedResourceChecksParams struct {
+	OrganizationID uuid.UUID
+	ProjectID      uuid.UUID
+	ResourceID     uuid.UUID
+}
+
+func (q *Queries) DeletePurgedResourceChecks(ctx context.Context, arg DeletePurgedResourceChecksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePurgedResourceChecks, arg.OrganizationID, arg.ProjectID, arg.ResourceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const ensureOrganization = `-- name: EnsureOrganization :exec
 INSERT INTO check_organizations (organization_id) VALUES ($1) ON CONFLICT DO NOTHING
 `
@@ -259,7 +325,7 @@ func (q *Queries) EnsureOrganization(ctx context.Context, organizationID uuid.UU
 }
 
 const getCheck = `-- name: GetCheck :one
-SELECT id, organization_id, project_id, resource_id, kind, target, port, interval_seconds, timeout_seconds, enabled, max_duration_ms, min_tls_days, threshold_version, created_at, updated_at, next_run_at, lease_owner, lease_until, lease_epoch, last_outcome, last_observed_at FROM checks WHERE organization_id = $1 AND project_id = $2 AND id = $3
+SELECT id, organization_id, project_id, resource_id, kind, target, port, interval_seconds, timeout_seconds, enabled, max_duration_ms, min_tls_days, threshold_version, created_at, updated_at, next_run_at, lease_owner, lease_until, lease_epoch, last_outcome, last_observed_at, binding_version FROM checks WHERE organization_id = $1 AND project_id = $2 AND id = $3
 `
 
 type GetCheckParams struct {
@@ -293,6 +359,7 @@ func (q *Queries) GetCheck(ctx context.Context, arg GetCheckParams) (Check, erro
 		&i.LeaseEpoch,
 		&i.LastOutcome,
 		&i.LastObservedAt,
+		&i.BindingVersion,
 	)
 	return i, err
 }
@@ -322,7 +389,7 @@ func (q *Queries) GetIdempotency(ctx context.Context, arg GetIdempotencyParams) 
 }
 
 const listChecks = `-- name: ListChecks :many
-SELECT id, organization_id, project_id, resource_id, kind, target, port, interval_seconds, timeout_seconds, enabled, max_duration_ms, min_tls_days, threshold_version, created_at, updated_at, next_run_at, lease_owner, lease_until, lease_epoch, last_outcome, last_observed_at FROM checks WHERE organization_id = $1 AND project_id = $2 AND id > $3
+SELECT id, organization_id, project_id, resource_id, kind, target, port, interval_seconds, timeout_seconds, enabled, max_duration_ms, min_tls_days, threshold_version, created_at, updated_at, next_run_at, lease_owner, lease_until, lease_epoch, last_outcome, last_observed_at, binding_version FROM checks WHERE organization_id = $1 AND project_id = $2 AND id > $3
 ORDER BY id LIMIT $4
 `
 
@@ -369,6 +436,7 @@ func (q *Queries) ListChecks(ctx context.Context, arg ListChecksParams) ([]Check
 			&i.LeaseEpoch,
 			&i.LastOutcome,
 			&i.LastObservedAt,
+			&i.BindingVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -446,6 +514,49 @@ func (q *Queries) MarkResultsSent(ctx context.Context, ids []uuid.UUID) error {
 	return err
 }
 
+const missingResourceScopes = `-- name: MissingResourceScopes :many
+SELECT DISTINCT c.organization_id, c.project_id, c.resource_id FROM checks c
+WHERE (c.organization_id, c.project_id, c.resource_id) > ($1::uuid, $2::uuid, $3::uuid)
+AND NOT EXISTS (
+    SELECT 1 FROM resource_projection r JOIN resource_partitions p
+        ON p.kafka_partition = r.kafka_partition AND p.generation = r.generation
+    WHERE r.organization_id = c.organization_id AND r.project_id = c.project_id AND r.resource_id = c.resource_id
+)
+ORDER BY c.organization_id, c.project_id, c.resource_id LIMIT 32
+`
+
+type MissingResourceScopesParams struct {
+	AfterOrg      uuid.UUID
+	AfterProject  uuid.UUID
+	AfterResource uuid.UUID
+}
+
+type MissingResourceScopesRow struct {
+	OrganizationID uuid.UUID
+	ProjectID      uuid.UUID
+	ResourceID     uuid.UUID
+}
+
+func (q *Queries) MissingResourceScopes(ctx context.Context, arg MissingResourceScopesParams) ([]MissingResourceScopesRow, error) {
+	rows, err := q.db.Query(ctx, missingResourceScopes, arg.AfterOrg, arg.AfterProject, arg.AfterResource)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MissingResourceScopesRow{}
+	for rows.Next() {
+		var i MissingResourceScopesRow
+		if err := rows.Scan(&i.OrganizationID, &i.ProjectID, &i.ResourceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextResults = `-- name: NextResults :many
 SELECT o.id, o.routing_key, o.trace_parent, o.payload, o.created_at, o.sent_at FROM check_result_outbox o WHERE o.sent_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM check_result_outbox prior
@@ -482,7 +593,10 @@ func (q *Queries) NextResults(ctx context.Context) ([]CheckResultOutbox, error) 
 
 const pendingResults = `-- name: PendingResults :one
 SELECT count(*) AS pending, coalesce(extract(epoch FROM now() - min(created_at))::double precision, 0)::double precision AS oldest_seconds
-FROM check_result_outbox WHERE sent_at IS NULL
+FROM (
+    SELECT created_at FROM check_result_outbox WHERE sent_at IS NULL
+    UNION ALL SELECT captured_at AS created_at FROM check_binding_outbox
+) AS outstanding
 `
 
 type PendingResultsRow struct {
@@ -568,7 +682,7 @@ UPDATE checks SET resource_id = $1, kind = $2, target = $3, port = $4,
     threshold_version = threshold_version + 1, updated_at = now(), lease_epoch = lease_epoch + 1,
     lease_owner = NULL, lease_until = NULL, next_run_at = greatest(next_run_at, now())
 WHERE organization_id = $10 AND project_id = $11 AND id = $12
-RETURNING id, organization_id, project_id, resource_id, kind, target, port, interval_seconds, timeout_seconds, enabled, max_duration_ms, min_tls_days, threshold_version, created_at, updated_at, next_run_at, lease_owner, lease_until, lease_epoch, last_outcome, last_observed_at
+RETURNING id, organization_id, project_id, resource_id, kind, target, port, interval_seconds, timeout_seconds, enabled, max_duration_ms, min_tls_days, threshold_version, created_at, updated_at, next_run_at, lease_owner, lease_until, lease_epoch, last_outcome, last_observed_at, binding_version
 `
 
 type UpdateCheckParams struct {
@@ -624,6 +738,7 @@ func (q *Queries) UpdateCheck(ctx context.Context, arg UpdateCheckParams) (Check
 		&i.LeaseEpoch,
 		&i.LastOutcome,
 		&i.LastObservedAt,
+		&i.BindingVersion,
 	)
 	return i, err
 }

@@ -51,7 +51,7 @@ func (c *Config) Validate() error {
 	if c.DBMaxConns < 2 || c.DBMaxConns > 32 || c.ReadDBMaxConns < 1 || c.ReadDBMaxConns > 32 {
 		return errors.New("invalid stream database pool size")
 	}
-	return nil
+	return postgres.ValidateTransport(c.Environment, c.DatabaseURL, c.ReadDatabaseURL, c.BatchDatabaseURL, c.MigrationDatabaseURL)
 }
 
 // Run starts the selected service mode.
@@ -155,6 +155,9 @@ func serve(ctx context.Context, cfg Config, logger *slog.Logger) (err error) {
 	writer, err := open(cfg.DatabaseURL, "stream-processor-writer", cfg.DBMaxConns)
 	if err != nil {
 		return fmt.Errorf("open stream write pool: %w", err)
+	}
+	if !writer.IsAppRole() {
+		return errors.New("stream writer requires the application database role")
 	}
 	reader, err := open(cfg.ReadDatabaseURL, "stream-processor-reader", cfg.ReadDBMaxConns)
 	if err != nil {

@@ -49,8 +49,8 @@ type Store struct {
 
 // New validates the two pool roles before they reach any queries.
 func New(app, batch *postgres.Pool) (*Store, error) {
-	if app.BypassesRLS() || !batch.BypassesRLS() {
-		return nil, errors.New("check store requires separate tenant and scheduling roles")
+	if err := postgres.CheckRuntimeRoles(app, batch); err != nil {
+		return nil, fmt.Errorf("check store: %w", err)
 	}
 	return &Store{app: app, batch: batch}, nil
 }
@@ -243,7 +243,7 @@ func (s *Store) Claim(ctx context.Context, owner uuid.UUID, free, tenantLimit in
 // Complete commits both the schedule transition and the serialized result for
 // this exact lease. A stale holder cannot write to either table.
 func (s *Store) Complete(ctx context.Context, row db.Check, measurement domain.Measurement) (bool, error) {
-	if row.LeaseOwner == nil || row.LeaseEpoch <= 0 || row.ThresholdVersion <= 0 {
+	if row.LeaseOwner == nil || row.LeaseEpoch <= 0 || row.ThresholdVersion <= 0 || row.BindingVersion <= 0 {
 		return false, errors.New("result requires a valid check lease")
 	}
 	outcome := checksv1.CheckOutcome_CHECK_OUTCOME_FAILURE
@@ -263,7 +263,7 @@ func (s *Store) Complete(ctx context.Context, row db.Check, measurement domain.M
 		OccurredAt: measurement.ObservedAt, Payload: &checksv1.CheckResult{
 			ProjectId: row.ProjectID.String(), ResourceId: row.ResourceID.String(), CheckId: row.ID.String(),
 			ScheduledAt: timestamppb.New(row.NextRunAt), ObservedAt: timestamppb.New(measurement.ObservedAt),
-			LeaseEpoch: uint64(row.LeaseEpoch), ThresholdVersion: uint64(row.ThresholdVersion), Outcome: outcome,
+			LeaseEpoch: uint64(row.LeaseEpoch), ThresholdVersion: uint64(row.ThresholdVersion), BindingVersion: uint64(row.BindingVersion), Outcome: outcome,
 			DurationMs: measurement.DurationMS, Detail: measurement.Detail, Thresholds: thresholds, TlsDaysRemaining: measurement.TLSDays,
 		}})
 	if err != nil {

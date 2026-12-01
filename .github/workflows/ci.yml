@@ -23,13 +23,19 @@ env:
   GOFLAGS: -buildvcs=false
 
 jobs:
+  dependencies:
+    name: Dependency audit
+    uses: ./.github/workflows/dependency-images.yml
+    with:
+      export_images: true
+
   lint:
     name: lint (go, proto, helm, observability, docker)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          fetch-depth: 0 # buf breaking compares against origin/main
+          fetch-depth: 0 # prior main and milestone contracts are comparison inputs
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
@@ -46,6 +52,20 @@ jobs:
         with:
           dockerfile: Dockerfile
           recursive: true
+      - name: Select the published contract baseline
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="$BASE_SHA"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            if ! git rev-parse --verify -q 'HEAD^' >/dev/null; then
+              echo "First contract baseline"
+              exit 0
+            fi
+            base=$(git describe --tags --match 'milestone/*' --abbrev=0 HEAD^ 2>/dev/null || git rev-parse HEAD^)
+          fi
+          base=$(git rev-parse --verify "${base}^{commit}")
+          echo "BUF_AGAINST=.git#ref=$base,subdir=contracts" >> "$GITHUB_ENV"
       - run: make fmt-check lint-go lint-proto lint-helm lint-obs
       - name: Generated code is up to date
         run: make gen && git diff --exit-code -- gen/ services/
@@ -71,6 +91,7 @@ jobs:
       - run: make test
 
   integration:
+    needs: dependencies
     name: integration tests (testcontainers)
     runs-on: ubuntu-24.04
     steps:
@@ -88,6 +109,16 @@ jobs:
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
         with:
           version: v3.19.0
+      - name: Download scanned runtime dependencies
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: dependency-runtime-*
+          merge-multiple: true
+          path: /tmp/runtime-images
+      - name: Load the scanned dependencies
+        run: |
+          for f in /tmp/runtime-images/*.tar; do docker load -i "$f" && rm "$f"; done
+          echo "PREBUILT_DEPENDENCY_IMAGES=1" >> "$GITHUB_ENV"
       - run: make test-integration
 
   security:
@@ -166,7 +197,7 @@ jobs:
   kind-e2e:
     name: kind deploy + helm test + e2e (scanned images)
     runs-on: ubuntu-24.04
-    needs: [image]
+    needs: [image, dependencies]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -187,7 +218,17 @@ jobs:
           pattern: "*-image"
           merge-multiple: true
           path: /tmp/images
-      - run: for f in /tmp/images/*.tar; do docker load -i "$f"; done
+      - run: for f in /tmp/images/*.tar; do docker load -i "$f" && rm "$f"; done
+      - name: Download scanned runtime dependencies
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: dependency-runtime-*
+          merge-multiple: true
+          path: /tmp/runtime-images
+      - name: Load the scanned dependencies
+        run: |
+          for f in /tmp/runtime-images/*.tar; do docker load -i "$f" && rm "$f"; done
+          echo "PREBUILT_DEPENDENCY_IMAGES=1" >> "$GITHUB_ENV"
       - name: Observability stack (compose obs profile)
         # Linux runner: kind nodes reach the host collector through the docker bridge gateway, so only the
         # OTLP ports are published beyond loopback (ephemeral runner, no other listeners exposed).

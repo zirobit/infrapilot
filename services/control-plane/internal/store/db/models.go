@@ -133,12 +133,13 @@ type ResourceStatePartition struct {
 }
 
 type User struct {
-	ID            uuid.UUID
-	Subject       string
-	Email         string
-	DisplayName   string
-	EmailVerified bool
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	LastSeenAt    time.Time
+	ID                   uuid.UUID
+	Subject              string
+	Email                string
+	DisplayName          string
+	EmailVerified        bool
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	LastSeenAt           time.Time
+	GatewayVerifiedEmail *string
 }

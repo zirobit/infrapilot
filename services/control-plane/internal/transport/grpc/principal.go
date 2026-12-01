@@ -22,6 +22,7 @@ import (
 
 // withoutPrincipal lists RPCs that authenticate an API key directly after workload authorization.
 var withoutPrincipal = []string{
+	cpv1.ResourceLifecycleService_GetResourceLifecycle_FullMethodName,
 	cpv1.AuthorizationService_AuthenticateApiKey_FullMethodName,
 	cpv1.IngestionAuthorizationService_ValidateIngestResource_FullMethodName,
 }
@@ -52,7 +53,8 @@ func PrincipalInterceptor(svc *service.Service, edgeIdentities []string, logger 
 			return nil, status.Error(codes.Unauthenticated, "missing principal")
 		}
 		peer, _ := grpcserver.PeerIdentity(ctx)
-		if !slices.Contains(edgeIdentities, peer) && (!delegatedMethod(info.FullMethod) || !slices.Contains(delegated, peer)) {
+		fromEdge := slices.Contains(edgeIdentities, peer)
+		if !fromEdge && (!delegatedMethod(info.FullMethod) || !slices.Contains(delegated, peer)) {
 			logger.WarnContext(ctx, "principal metadata from a non-edge peer", slog.String("peer_identity", peer))
 			return nil, status.Error(codes.PermissionDenied, "caller may not act for end users")
 		}
@@ -74,7 +76,11 @@ func PrincipalInterceptor(svc *service.Service, edgeIdentities []string, logger 
 		default:
 			return nil, status.Error(codes.Unauthenticated, "malformed principal")
 		}
-		actor, err := svc.ResolveActor(ctx, p)
+		resolve := svc.ResolveDelegatedActor
+		if fromEdge {
+			resolve = svc.ResolveActor
+		}
+		actor, err := resolve(ctx, p)
 		if err != nil {
 			return nil, toStatus(ctx, logger, err)
 		}

@@ -20,3 +20,5 @@ Compute HMAC-SHA256 over the exact request body with the channel's secret. Compa
 A timeout, HTTP 408, 429 or 5xx triggers retry after 10 seconds, one minute, ten minutes and one hour. Permanent rejections and exhausted tasks enter `notifications.deliver.dlq`. Inspect the incident revision, delivery records and provider configuration. Preserve the original envelope and message ID when replaying an eligible task. Successful channels are skipped. A permanently rejected channel requires operator investigation. A crash after provider acceptance can repeat a send if the provider cannot deduplicate its delivery ID.
 
 The notification dashboard shows retry rate, accepted and failed attempts, delivery latency and dead-letter depth. Delivery records are retained for 30 days. Older envelopes are rejected to prevent a replay after deduplication records expire.
+
+Once a newer revision has been durably routed to the same channel, the worker records an older unsent delivery as `superseded`. It keeps the original attempt count and delivery ID. Other channels for that incident retain their own delivery outcomes.

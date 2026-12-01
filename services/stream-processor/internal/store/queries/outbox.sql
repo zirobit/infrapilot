@@ -39,3 +39,8 @@ DELETE FROM threshold_state WHERE ctid IN (
 DELETE FROM signals_outbox WHERE ctid IN (
     SELECT ctid FROM signals_outbox WHERE sent_at<now()-interval '7 days' LIMIT 1000
 );
+
+-- name: PruneResourceRollups :execrows
+DELETE FROM check_resource_rollups WHERE ctid IN (
+    SELECT ctid FROM check_resource_rollups WHERE bucket_start<now()-interval '90 days' LIMIT 1000
+);

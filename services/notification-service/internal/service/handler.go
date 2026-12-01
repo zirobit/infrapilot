@@ -118,17 +118,29 @@ func (h Handler) send(ctx context.Context, org uuid.UUID, tr *incidents.Incident
 	var acceptedAt time.Time
 	err := h.Pool.WithTx(ctx, org, func(ctx context.Context, tx pgx.Tx) error {
 		ch := delivery.Channel{ID: id}
+		// Serialize every revision on the same route, including work requeued after a provider failure.
+		if _, lockErr := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, org.String()+"/"+tr.GetIncidentId()+"/"+id.String()); lockErr != nil {
+			return lockErr
+		}
 		var status, deliveryID string
 		err := tx.QueryRow(ctx, `SELECT kind,destination,status,delivery_id FROM delivery_attempts WHERE organization_id=$1 AND incident_id=$2 AND revision=$3 AND channel_id=$4 FOR UPDATE`, org, tr.GetIncidentId(), tr.GetRevision(), id).Scan(&ch.Kind, &ch.Destination, &status, &deliveryID)
 		if err != nil {
 			return fmt.Errorf("lock delivery: %w", err)
 		}
 		switch status {
-		case "sent":
+		case "sent", "superseded":
 			return nil
 		case "rejected":
 			failure = delivery.ErrRejected
 			return nil
+		}
+		var newerRouted bool
+		if queryErr := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_attempts WHERE organization_id=$1 AND incident_id=$2 AND channel_id=$3 AND revision>$4)`, org, tr.GetIncidentId(), id, tr.GetRevision()).Scan(&newerRouted); queryErr != nil {
+			return queryErr
+		}
+		if newerRouted {
+			_, err = tx.Exec(ctx, `UPDATE delivery_attempts SET status='superseded' WHERE organization_id=$1 AND incident_id=$2 AND channel_id=$3 AND revision=$4`, org, tr.GetIncidentId(), id, tr.GetRevision())
+			return err
 		}
 		failure = h.Providers.Send(ctx, ch, delivery.Notification{DeliveryID: deliveryID, OrganizationID: org.String(), ProjectID: tr.GetProjectId(), ResourceID: tr.GetResourceId(), CheckID: tr.GetCheckId(), IncidentID: tr.GetIncidentId(), State: tr.GetState(), Revision: tr.GetRevision(), ChangedAt: tr.GetChangedAt().AsTime()})
 		kind = ch.Kind

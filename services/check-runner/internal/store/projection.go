@@ -65,6 +65,12 @@ func (s *Store) ApplyProjection(ctx context.Context, state db.ResourcePartition,
 		}
 		if change != nil {
 			if change.Removed {
+				// Purge markers are terminal for resource UUIDs. A soft deletion is an inactive snapshot.
+				if _, purgeErr := q.DeletePurgedResourceChecks(ctx, db.DeletePurgedResourceChecksParams{
+					OrganizationID: change.Organization, ProjectID: change.Project, ResourceID: change.Resource,
+				}); purgeErr != nil {
+					return purgeErr
+				}
 				err = q.DeleteProjectedResource(ctx, db.DeleteProjectedResourceParams{OrganizationID: change.Organization,
 					ResourceID: change.Resource, Generation: state.Generation, Revision: change.Revision})
 			} else {

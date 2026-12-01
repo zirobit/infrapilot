@@ -177,7 +177,7 @@ func startStack(t *testing.T, opt stackOptions) *stack {
 	s := &stack{t: t, pg: pgtest.Start(t, pgOpts...), kc: startKeycloak(t)}
 	ctx := t.Context()
 	var err error
-	s.redis, err = tcredis.Run(ctx, "redis:7.4-alpine")
+	s.redis, err = tcredis.Run(ctx, "localhost/infrapilot-deps/redis:7.4.12-r1")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = testcontainers.TerminateContainer(s.redis) })
 	redisAddr, err := s.redis.Endpoint(ctx, "")

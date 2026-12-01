@@ -4,7 +4,7 @@
 set -euo pipefail
 
 mode="${1:-}"
-case "$mode" in seed|stats|cleanup) ;; *) echo 'usage: m03-scheduler.sh {seed|stats|cleanup}' >&2; exit 2 ;; esac
+case "$mode" in seed|stats|results|cleanup) ;; *) echo 'usage: m03-scheduler.sh {seed|stats|results|cleanup}' >&2; exit 2 ;; esac
 
 context="${KUBE_CONTEXT:-kind-infrapilot}"
 namespace="${DEPS_NAMESPACE:-infrapilot-deps}"
@@ -27,15 +27,17 @@ INSERT INTO resource_projection
 SELECT o.org, o.resource, o.project, 0, p.generation, 1, true
 FROM load_orgs o CROSS JOIN resource_partitions p
 WHERE p.kafka_partition = 0 ON CONFLICT DO NOTHING;
-INSERT INTO checks
+COPY (WITH inserted AS (INSERT INTO checks
     (id, organization_id, project_id, resource_id, kind, target, port,
      interval_seconds, timeout_seconds, enabled, next_run_at)
-SELECT md5('m03-load-check-' || o.n || '-' || c.n)::uuid,
+SELECT gen_random_uuid(),
        o.org, o.project, o.resource, 1, 'http://127.0.0.1/', 0,
        30, 1, true, now() + ((c.n - 1) % 30) * interval '1 second'
          + ((c.n * 37 + o.n * 11) % 1000) * interval '1 millisecond'
 FROM load_orgs o CROSS JOIN generate_series(1, 100) AS c(n)
-ON CONFLICT DO NOTHING;
+RETURNING id,next_run_at)
+SELECT id,to_char(next_run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM inserted
+) TO STDOUT WITH (FORMAT CSV);
 COMMIT;
 SQL
     ;;
@@ -43,19 +45,25 @@ SQL
     "${psql[@]}" <<'SQL'
 SELECT 'checks=' || count(*) || ' organizations=' || count(DISTINCT organization_id) ||
        ' completed=' || count(last_observed_at) || ' active_leases=' || count(lease_owner)
-FROM checks WHERE id IN (
-  SELECT md5('m03-load-check-' || o.n || '-' || c.n)::uuid
-  FROM generate_series(1, 100) AS o(n) CROSS JOIN generate_series(1, 100) AS c(n)
-);
+FROM checks WHERE organization_id IN
+    (SELECT md5('m03-load-org-' || n)::uuid FROM generate_series(1,100) AS n);
+SQL
+    ;;
+  results)
+    "${psql[@]}" <<'SQL'
+COPY (
+    SELECT c.id,encode(o.payload,'hex') FROM checks c JOIN check_result_outbox o
+        ON o.routing_key=c.organization_id::text || '/' || c.id::text
+    WHERE c.organization_id IN
+        (SELECT md5('m03-load-org-' || n)::uuid FROM generate_series(1,100) AS n)
+) TO STDOUT WITH (FORMAT CSV);
 SQL
     ;;
   cleanup)
     "${psql[@]}" <<'SQL'
 BEGIN;
-DELETE FROM check_result_outbox WHERE routing_key IN (
-  SELECT md5('m03-load-org-' || o.n)::uuid::text || '/' ||
-         md5('m03-load-check-' || o.n || '-' || c.n)::uuid::text
-  FROM generate_series(1, 100) AS o(n) CROSS JOIN generate_series(1, 100) AS c(n)
+DELETE FROM check_result_outbox WHERE split_part(routing_key,'/',1) IN (
+    SELECT md5('m03-load-org-' || n)::uuid::text FROM generate_series(1,100) AS n
 );
 DELETE FROM checks WHERE organization_id IN
   (SELECT md5('m03-load-org-' || n)::uuid FROM generate_series(1, 100) AS n);

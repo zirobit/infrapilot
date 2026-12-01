@@ -26,7 +26,7 @@ Prometheus scrapers, kubelet probes and (when `tests.enabled`) the release's own
 **Mitigate:** roll back the release (`helm rollback`) if it started with a deploy; raise memory limits if OOMKilled.
 
 ### ServiceTelemetryAbsent
-**Meaning:** a service that pushed metrics during the last hour has not pushed for 5+ minutes (push path; there is no `up` series for pushed metrics).
+**Meaning:** a service declared in the deployment inventory has no current readiness samples. The alert stays active throughout the outage and clears when samples return. Kind deploy and undeploy targets maintain per-service rules in the local Prometheus inventory. Starting Compose alone expects no kind workloads. Provision an equivalent `infrapilot_expected_service{job="..."}` recording rule for each service in other environments.
 **Check:** are the pods running (`kubectl get pods`)? Is the collector up (`:13133`, collector logs)? Egress NetworkPolicy to the collector?
 `opentelemetry error` lines in the service logs (rate-limited, with `suppressed_repeats`).
 **Mitigate:** restore the collector or the egress rule. Services keep serving without the collector; only telemetry is lost.
@@ -131,6 +131,12 @@ that, and long-running work belongs in jobs, not requests.
 
 ## Tenant context (Postgres)
 
+For staging and production, configure each PostgreSQL DSN with `sslmode=verify-full`. Use a database hostname
+covered by its certificate. Mount the issuing CA and point `sslrootcert` to it when the database uses a private
+CA. Apply these settings to the application, reader, batch and migration secrets, including every fallback host.
+The application and maintenance secrets must select the matching `_app` and `_batch` roles in the service database.
+Migration jobs connect as the service's `_migrator` role.
+
 Every tenant-scoped query runs inside `WithTx(ctx, orgID, ...)`, which sets `app.org_id` for the transaction only.
 `WithSystemTx` explicitly clears it. If a service returns empty results for a tenant that clearly has data, the usual cause is
 a code path using `WithSystemTx` — RLS fails closed by design (ADR-0018). `ErrBypassRLS` means a batch pool was used with
@@ -144,3 +150,26 @@ make cluster deploy               # conformance release in kind, helm test
 make e2e                          # traces in Tempo, metrics in Prometheus, logs in Loki
 make undeploy                     # remove the release and its test database
 ```
+
+
+### Third-party runtime images
+
+Platform maintainers review the dependency image workflow on Mondays and on changes to deployment images. It inventories the Compose profiles, kind dependency chart, conformance database and mail relay, and scans their AMD64 and ARM64 images. A fixable high or critical match fails the scan. Verify the affected package, reachability and vendor guidance, update the digest in deployments and tests, then rerun the dependent integration and deployment gates. Track upstream fixes for affected packages that their image maintainers have yet to ship. Run `scripts/dependency-images.sh` to print the same inventory locally.
+
+When upgrading Keycloak, take a database backup first and verify the release's migration instructions. Check the effective realm settings after rollout. Existing realms retain their own settings. For affected older releases, temporarily turn off password recovery until the patched image is running and the authorized recovery flow is verified.
+
+
+Compose generates separate PostgreSQL passwords for each application, migrator and batch role. They are stored in the database volume under `$PGDATA/infrapilot-roles/` with owner-only access. Reapplying `make db-provision` upgrades volumes created with a shared password. Refresh local development clients from their own role file and keep its contents in a secret store.
+
+
+For a private PostgreSQL CA, mount its ConfigMap read-only at the path specified by `sslrootcert`. Configure `extraVolumes` and `extraVolumeMounts` on the application, under `migration` for pre-install jobs, and under `cronJobDefaults` or the individual job for batch access. These scopes allow a database CA without sharing the application’s channel credentials with migration or retention jobs.
+
+The GitHub repository is `zirobit/infrapilot`. For Go consumers, use the import path declared in the component’s `go.mod`. The workspace retains the published Go module identifiers for compatibility.
+
+### Dependency images
+
+Compose builds the maintained images for each enabled profile. The kind and integration targets also build the images they use. For direct Go integration tests, run `make test-dependency-images` first. Use `make dependency-images` to build all maintained images for the host. A cold build compiles Grafana and Tempo from pinned sources and requires space for their build cache. Keep that cache for subsequent builds.
+
+Back up the TimescaleDB volume before changing the database image. `make up PROFILE=stream` and `make kind-deps` upgrade the installed extension in each managed database and verify the SQL version against the new library. Both commands stop on a requested downgrade. Restore the matching data backup and image together if a rollback is needed.
+
+Before publication, `make audit-dependencies` builds or retrieves each supported platform and retains its full scanner report under `.local-evidence/dependency-scans/`. The dependency images workflow also builds and scans native amd64 and arm64 artifacts. The CI integration and kind jobs load the scanned amd64 image archives. Inspect the raw JSON artifact for the affected image and runner when a finding appears. Rebuild the smallest affected component, increment its image revision, and run integration and milestone acceptance against the new image before rollout. [Dependency image policy and assessments](../adr/0040-maintained-dependency-images.md)

@@ -1,0 +1,11 @@
+extraVolumes: &ca-volumes
+  - name: database-ca
+    configMap: {name: database-trust}
+extraVolumeMounts: &ca-mounts
+  - {name: database-ca, mountPath: /etc/infrapilot/postgres, readOnly: true}
+migration:
+  extraVolumes: *ca-volumes
+  extraVolumeMounts: *ca-mounts
+cronJobDefaults:
+  extraVolumes: *ca-volumes
+  extraVolumeMounts: *ca-mounts

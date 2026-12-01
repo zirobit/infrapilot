@@ -46,7 +46,7 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger) error {
 }
 
 func migrateOnce(ctx context.Context, url string, logger *slog.Logger) error {
-	db, err := postgres.OpenSQL(postgres.MigrationConfig(postgres.Config{URL: url, ApplicationName: "check-runner-migrate"}))
+	db, err := postgres.OpenMigration(ctx, postgres.Config{URL: url, ApplicationName: "check-runner-migrate"})
 	if err != nil {
 		return fmt.Errorf("migrations: migrate: %w", err)
 	}

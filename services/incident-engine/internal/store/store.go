@@ -12,6 +12,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	checks "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/checks/v1"
+	cp "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/controlplane/v1"
 	incidents "github.com/bytepharaoh/infrapilot/gen/go/infrapilot/incidents/v1"
 	"github.com/bytepharaoh/infrapilot/pkg/envelope"
 	"github.com/bytepharaoh/infrapilot/pkg/postgres"
@@ -22,6 +24,7 @@ import (
 type Rule struct {
 	Organization, Project, Resource, Check uuid.UUID
 	Kind                                   string
+	BindingVersion                         int64
 }
 
 // ID is stable across replays and tenants. UUID components are fixed width.
@@ -30,7 +33,13 @@ func (r Rule) ID() uuid.UUID {
 }
 
 // Store requires the least-privilege tenant connection pool.
-type Store struct{ Pool *postgres.Pool }
+type Store struct {
+	Pool *postgres.Pool
+	// VerifyBinding verifies current resource and check lifecycle before a new alert.
+	VerifyBinding  func(context.Context, Rule) (bool, error)
+	CheckStatus    func(context.Context, CheckChange) (*checks.CheckLifecycle, error)
+	ResourceStatus func(context.Context, ResourceChange) (cp.ResourceStateStatus, error)
+}
 
 const addRule = `INSERT INTO alert_rules (organization_id,id,project_id,resource_id,check_id,kind)
  VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (organization_id,id) DO NOTHING`
@@ -49,6 +58,26 @@ func (s Store) Observation(ctx context.Context, r Rule, at time.Time, firing boo
 		if blocked {
 			return nil
 		}
+		r.BindingVersion = max(1, r.BindingVersion)
+		binding := CheckChange{Org: r.Organization, Project: r.Project, Resource: r.Resource, Check: r.Check, Version: r.BindingVersion, Active: true, At: at, EventID: eventID}
+		ownerVerified := false
+		current, err := applyCheck(ctx, tx, binding, false)
+		if errors.Is(err, errInferredBindingConflict) {
+			// A historical v1 observation can precede both the current binding and its backfill.
+			// A one-shot threshold transition for the true binding must survive that arrival order.
+			if s.VerifyBinding == nil {
+				return err
+			}
+			current, err = s.VerifyBinding(ctx, r)
+			if err != nil || !current {
+				return err
+			}
+			ownerVerified = true
+			current, err = applyCheck(ctx, tx, binding, true)
+		}
+		if err != nil || !current {
+			return err
+		}
 		id := r.ID()
 		if _, err := tx.Exec(ctx, addRule, r.Organization, id, r.Project, r.Resource, r.Check, r.Kind); err != nil {
 			return fmt.Errorf("ensure rule: %w", err)
@@ -57,12 +86,30 @@ func (s Store) Observation(ctx context.Context, r Rule, at time.Time, firing boo
 		if err := tx.QueryRow(ctx, `SELECT enabled FROM alert_rules WHERE organization_id=$1 AND id=$2 FOR UPDATE`, r.Organization, id).Scan(&enabled); err != nil {
 			return fmt.Errorf("lock rule: %w", err)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO incident_cursors(organization_id,rule_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, r.Organization, id); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO incident_cursors(organization_id,rule_id,binding_version) VALUES ($1,$2,$3) ON CONFLICT(organization_id,rule_id) DO UPDATE SET binding_version=excluded.binding_version WHERE incident_cursors.binding_version<excluded.binding_version`, r.Organization, id, r.BindingVersion); err != nil {
 			return fmt.Errorf("ensure cursor: %w", err)
 		}
 		return mutate(ctx, tx, r, eventID, func(c domain.Cursor) (domain.Cursor, error) {
 			next := c.Observe(at, enabled && firing)
 			opened = next.Revision != c.Revision && (next.State == domain.Triggered || next.State == domain.Reopened)
+			if opened && !ownerVerified && s.VerifyBinding != nil {
+				var fresh bool
+				verifyErr := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM incident_resources rs JOIN incident_checks ch ON ch.organization_id=rs.organization_id AND ch.resource_id=rs.resource_id AND ch.project_id=rs.project_id WHERE rs.organization_id=$1 AND rs.project_id=$2 AND rs.resource_id=$3 AND ch.check_id=$4 AND ch.binding_version=$5 AND rs.active AND ch.active AND least(rs.verified_at,coalesce(ch.authoritative_at,'-infinity'))>now()-interval '6 days')`, r.Organization, r.Project, r.Resource, r.Check, r.BindingVersion).Scan(&fresh)
+				if verifyErr != nil {
+					return c, verifyErr
+				}
+				if fresh {
+					return next, nil
+				}
+				current, verifyErr := s.VerifyBinding(ctx, r)
+				if verifyErr != nil {
+					return c, verifyErr
+				}
+				if !current {
+					opened = false
+					return c.Observe(at, false), nil
+				}
+			}
 			return next, nil
 		})
 	})
@@ -113,7 +160,7 @@ func mutate(ctx context.Context, tx pgx.Tx, r Rule, cause string, decide func(do
 		incident = &generated
 	}
 	var changed time.Time
-	err = tx.QueryRow(ctx, `UPDATE incident_cursors SET incident_id=$3,state=$4,revision=$5,observed_at=$6,changed_at=clock_timestamp() WHERE organization_id=$1 AND rule_id=$2 RETURNING changed_at`, r.Organization, id, incident, next.State, next.Revision, next.Observed).Scan(&changed)
+	err = tx.QueryRow(ctx, `UPDATE incident_cursors SET incident_id=$3,state=$4,revision=$5,observed_at=$6,changed_at=clock_timestamp(),verified_at=clock_timestamp() WHERE organization_id=$1 AND rule_id=$2 RETURNING changed_at`, r.Organization, id, incident, next.State, next.Revision, next.Observed).Scan(&changed)
 	if err != nil {
 		return fmt.Errorf("change incident: %w", err)
 	}

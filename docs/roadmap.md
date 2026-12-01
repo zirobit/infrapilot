@@ -71,9 +71,7 @@ notification-service (email/Slack/Telegram/webhook with HMAC, routing rules, del
 recovery → resolved; state-machine property tests; detection p95 < 30 s and notify p95 < 15 s measured.
 
 The kind acceptance test exercises 20 scheduled failures, acknowledgment, recovery, and TLS mail delivery.
-A separate pipeline test verifies HMAC-signed webhooks against an HTTPS receiver. Slack and Telegram adapters
-passed local protocol tests. Live incident and recovery sends to those two providers are deferred until final
-submission, when dedicated destinations are available.
+A separate pipeline test verifies HMAC-signed webhooks against an HTTPS receiver. Dedicated Slack and Telegram destinations each received one incident alert and one recovery in live acceptance.
 
 ## M05 — Agents · status: not started
 

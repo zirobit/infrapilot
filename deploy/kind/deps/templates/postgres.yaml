@@ -42,8 +42,7 @@ spec:
               valueFrom: {secretKeyRef: {name: deps-credentials, key: postgres-password}}
             - name: KEYCLOAK_DB_PASSWORD
               valueFrom: {secretKeyRef: {name: deps-credentials, key: keycloak-db-password}}
-            - name: INFRAPILOT_SERVICE_DB_PASSWORD
-              valueFrom: {secretKeyRef: {name: deps-credentials, key: service-db-password}}
+            - {name: INFRAPILOT_DB_ROLE_DIR, value: /run/db-roles}
             - {name: INFRAPILOT_SERVICES, value: {{ join "," .Values.services | quote }}}
             - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
           ports:
@@ -58,9 +57,20 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL], add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]}
           volumeMounts:
+            - {name: role-passwords, mountPath: /run/db-roles, readOnly: true}
             - {name: data, mountPath: /var/lib/postgresql/data}
             - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
       volumes:
+        - name: role-passwords
+          secret:
+            secretName: deps-credentials
+            defaultMode: 0440
+            items:
+              {{- range $db := .Values.services }}
+              {{- range $role := list "app" "batch" "migrator" }}
+              - {key: {{ $db }}-{{ $role }}-password, path: {{ $db }}_{{ $role }}}
+              {{- end }}
+              {{- end }}
         - name: init
           configMap: {name: postgres-init}
   volumeClaimTemplates:

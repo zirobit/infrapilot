@@ -40,5 +40,9 @@ and list it in the milestone report so the owner can review it later.
 | [0032](0032-check-runner-runtime-policy.md) | Check runner probe policy |
 | [0033](0033-otlp-ingestion-limits.md) | OTLP admission limits |
 | [0034](0034-incident-correlation-and-delivery.md) | Incident correlation, observation ordering and notification delivery identity |
+| [0035](0035-check-binding-lifecycle.md) | Durable check binding changes, incident retirement and resource-scoped rollups |
+| [0038](0038-delegated-principals-and-database-identity.md) | Gateway profile authority, read-only delegated subjects and verified database connections |
+| [0039](0039-incident-binding-reconciliation.md) | Incident binding verification, retirement and notification delivery order |
+| [0040](0040-maintained-dependency-images.md) | Maintained runtime images and upstream patch verification |
 
 Template: [0000-template.md](0000-template.md)

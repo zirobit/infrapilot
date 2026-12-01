@@ -93,6 +93,18 @@ func TestAPI_Functional_Integration(t *testing.T) {
 		require.Positive(t, s.metric(t, "gateway_cache_requests_total", `cache="authz"`),
 			"org-scoped routes are pre-authorized at the edge, not only by control-plane")
 	})
+	t.Run("FirstLoginOnDelegatedRoutes", func(t *testing.T) {
+		base := "/organizations/" + w.org
+		for _, route := range []string{"checks", "incidents"} {
+			name := "first-login-" + route
+			u := s.user(t, name)
+			first := s.call(t, u.cred(), http.MethodGet, base+"/projects/"+w.project+"/"+route, nil)
+			require.Equal(t, http.StatusNotFound, first.status, "a new user has no organization membership")
+			invite := s.call(t, w.owner.cred(), http.MethodPost, base+"/members",
+				map[string]any{"email": name + "@example.com", "role": "viewer"})
+			require.Equal(t, http.StatusCreated, invite.status, "gateway registered the verified profile on first access to %s", route)
+		}
+	})
 }
 
 func testCRUD(t *testing.T, w *world) {

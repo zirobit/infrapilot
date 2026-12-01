@@ -340,6 +340,7 @@ type ThresholdSignal struct {
 	ThresholdVersion uint64                 `protobuf:"varint,8,opt,name=threshold_version,json=thresholdVersion,proto3" json:"threshold_version,omitempty"`
 	ThresholdKind    string                 `protobuf:"bytes,9,opt,name=threshold_kind,json=thresholdKind,proto3" json:"threshold_kind,omitempty"`
 	ThresholdRemoved bool                   `protobuf:"varint,10,opt,name=threshold_removed,json=thresholdRemoved,proto3" json:"threshold_removed,omitempty"`
+	BindingVersion   uint64                 `protobuf:"varint,11,opt,name=binding_version,json=bindingVersion,proto3" json:"binding_version,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -444,6 +445,13 @@ func (x *ThresholdSignal) GetThresholdRemoved() bool {
 	return false
 }
 
+func (x *ThresholdSignal) GetBindingVersion() uint64 {
+	if x != nil {
+		return x.BindingVersion
+	}
+	return 0
+}
+
 var File_infrapilot_stream_v1_stream_proto protoreflect.FileDescriptor
 
 const file_infrapilot_stream_v1_stream_proto_rawDesc = "" +
@@ -481,7 +489,7 @@ const file_infrapilot_stream_v1_stream_proto_rawDesc = "" +
 	"page_token\x18\b \x01(\tR\tpageToken\"\x7f\n" +
 	"\x13ListMetricsResponse\x12@\n" +
 	"\asamples\x18\x01 \x03(\v2&.infrapilot.telemetry.v1.MetricsSampleR\asamples\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x94\x03\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xbd\x03\n" +
 	"\x0fThresholdSignal\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x1f\n" +
@@ -495,7 +503,8 @@ const file_infrapilot_stream_v1_stream_proto_rawDesc = "" +
 	"\x11threshold_version\x18\b \x01(\x04R\x10thresholdVersion\x12%\n" +
 	"\x0ethreshold_kind\x18\t \x01(\tR\rthresholdKind\x12+\n" +
 	"\x11threshold_removed\x18\n" +
-	" \x01(\bR\x10thresholdRemoved2\xea\x01\n" +
+	" \x01(\bR\x10thresholdRemoved\x12'\n" +
+	"\x0fbinding_version\x18\v \x01(\x04R\x0ebindingVersion2\xea\x01\n" +
 	"\x11StreamReadService\x12q\n" +
 	"\x10ListCheckResults\x12-.infrapilot.stream.v1.ListCheckResultsRequest\x1a..infrapilot.stream.v1.ListCheckResultsResponse\x12b\n" +
 	"\vListMetrics\x12(.infrapilot.stream.v1.ListMetricsRequest\x1a).infrapilot.stream.v1.ListMetricsResponseB\xe1\x01\n" +

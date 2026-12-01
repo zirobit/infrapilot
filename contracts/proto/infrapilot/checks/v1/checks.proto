@@ -58,6 +58,18 @@ message CheckResult {
   Thresholds thresholds = 10;
   uint64 threshold_version = 11;
   optional uint32 tls_days_remaining = 12;
+  uint64 binding_version = 13;
+}
+
+// CheckLifecycle is the latest resource binding and enabled state for a check.
+message CheckLifecycle {
+  string project_id = 1;
+  string resource_id = 2;
+  string check_id = 3;
+  uint64 binding_version = 4;
+  bool active = 5;
+  // Permanent deletion, also carried in the final Kafka tombstone header.
+  bool deleted = 6;
 }
 
 service CheckService {
@@ -119,3 +131,19 @@ message DeleteCheckRequest {
 }
 
 message DeleteCheckResponse {}
+
+// This inventory lookup is restricted to the incident engine workload identity.
+service CheckLifecycleService {
+  rpc GetCheckLifecycle(GetCheckLifecycleRequest) returns (GetCheckLifecycleResponse);
+}
+
+message GetCheckLifecycleRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  string check_id = 3;
+}
+
+message GetCheckLifecycleResponse {
+  // Absent after permanent deletion, including deletions before lifecycle capture.
+  CheckLifecycle state = 1;
+}

@@ -271,3 +271,109 @@ var CheckService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "infrapilot/checks/v1/checks.proto",
 }
+
+const (
+	CheckLifecycleService_GetCheckLifecycle_FullMethodName = "/infrapilot.checks.v1.CheckLifecycleService/GetCheckLifecycle"
+)
+
+// CheckLifecycleServiceClient is the client API for CheckLifecycleService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// This inventory lookup is restricted to the incident engine workload identity.
+type CheckLifecycleServiceClient interface {
+	GetCheckLifecycle(ctx context.Context, in *GetCheckLifecycleRequest, opts ...grpc.CallOption) (*GetCheckLifecycleResponse, error)
+}
+
+type checkLifecycleServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewCheckLifecycleServiceClient(cc grpc.ClientConnInterface) CheckLifecycleServiceClient {
+	return &checkLifecycleServiceClient{cc}
+}
+
+func (c *checkLifecycleServiceClient) GetCheckLifecycle(ctx context.Context, in *GetCheckLifecycleRequest, opts ...grpc.CallOption) (*GetCheckLifecycleResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetCheckLifecycleResponse)
+	err := c.cc.Invoke(ctx, CheckLifecycleService_GetCheckLifecycle_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CheckLifecycleServiceServer is the server API for CheckLifecycleService service.
+// All implementations must embed UnimplementedCheckLifecycleServiceServer
+// for forward compatibility.
+//
+// This inventory lookup is restricted to the incident engine workload identity.
+type CheckLifecycleServiceServer interface {
+	GetCheckLifecycle(context.Context, *GetCheckLifecycleRequest) (*GetCheckLifecycleResponse, error)
+	mustEmbedUnimplementedCheckLifecycleServiceServer()
+}
+
+// UnimplementedCheckLifecycleServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedCheckLifecycleServiceServer struct{}
+
+func (UnimplementedCheckLifecycleServiceServer) GetCheckLifecycle(context.Context, *GetCheckLifecycleRequest) (*GetCheckLifecycleResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCheckLifecycle not implemented")
+}
+func (UnimplementedCheckLifecycleServiceServer) mustEmbedUnimplementedCheckLifecycleServiceServer() {}
+func (UnimplementedCheckLifecycleServiceServer) testEmbeddedByValue()                               {}
+
+// UnsafeCheckLifecycleServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to CheckLifecycleServiceServer will
+// result in compilation errors.
+type UnsafeCheckLifecycleServiceServer interface {
+	mustEmbedUnimplementedCheckLifecycleServiceServer()
+}
+
+func RegisterCheckLifecycleServiceServer(s grpc.ServiceRegistrar, srv CheckLifecycleServiceServer) {
+	// If the following call panics, it indicates UnimplementedCheckLifecycleServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&CheckLifecycleService_ServiceDesc, srv)
+}
+
+func _CheckLifecycleService_GetCheckLifecycle_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCheckLifecycleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CheckLifecycleServiceServer).GetCheckLifecycle(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CheckLifecycleService_GetCheckLifecycle_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CheckLifecycleServiceServer).GetCheckLifecycle(ctx, req.(*GetCheckLifecycleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// CheckLifecycleService_ServiceDesc is the grpc.ServiceDesc for CheckLifecycleService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var CheckLifecycleService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "infrapilot.checks.v1.CheckLifecycleService",
+	HandlerType: (*CheckLifecycleServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetCheckLifecycle",
+			Handler:    _CheckLifecycleService_GetCheckLifecycle_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "infrapilot/checks/v1/checks.proto",
+}

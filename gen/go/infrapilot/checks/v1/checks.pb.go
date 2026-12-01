@@ -380,6 +380,7 @@ type CheckResult struct {
 	Thresholds       *Thresholds            `protobuf:"bytes,10,opt,name=thresholds,proto3" json:"thresholds,omitempty"`
 	ThresholdVersion uint64                 `protobuf:"varint,11,opt,name=threshold_version,json=thresholdVersion,proto3" json:"threshold_version,omitempty"`
 	TlsDaysRemaining *uint32                `protobuf:"varint,12,opt,name=tls_days_remaining,json=tlsDaysRemaining,proto3,oneof" json:"tls_days_remaining,omitempty"`
+	BindingVersion   uint64                 `protobuf:"varint,13,opt,name=binding_version,json=bindingVersion,proto3" json:"binding_version,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -498,6 +499,99 @@ func (x *CheckResult) GetTlsDaysRemaining() uint32 {
 	return 0
 }
 
+func (x *CheckResult) GetBindingVersion() uint64 {
+	if x != nil {
+		return x.BindingVersion
+	}
+	return 0
+}
+
+// CheckLifecycle is the latest resource binding and enabled state for a check.
+type CheckLifecycle struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId      string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ResourceId     string                 `protobuf:"bytes,2,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	CheckId        string                 `protobuf:"bytes,3,opt,name=check_id,json=checkId,proto3" json:"check_id,omitempty"`
+	BindingVersion uint64                 `protobuf:"varint,4,opt,name=binding_version,json=bindingVersion,proto3" json:"binding_version,omitempty"`
+	Active         bool                   `protobuf:"varint,5,opt,name=active,proto3" json:"active,omitempty"`
+	// Permanent deletion, also carried in the final Kafka tombstone header.
+	Deleted       bool `protobuf:"varint,6,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckLifecycle) Reset() {
+	*x = CheckLifecycle{}
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckLifecycle) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckLifecycle) ProtoMessage() {}
+
+func (x *CheckLifecycle) ProtoReflect() protoreflect.Message {
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckLifecycle.ProtoReflect.Descriptor instead.
+func (*CheckLifecycle) Descriptor() ([]byte, []int) {
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *CheckLifecycle) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *CheckLifecycle) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *CheckLifecycle) GetCheckId() string {
+	if x != nil {
+		return x.CheckId
+	}
+	return ""
+}
+
+func (x *CheckLifecycle) GetBindingVersion() uint64 {
+	if x != nil {
+		return x.BindingVersion
+	}
+	return 0
+}
+
+func (x *CheckLifecycle) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
+func (x *CheckLifecycle) GetDeleted() bool {
+	if x != nil {
+		return x.Deleted
+	}
+	return false
+}
+
 type CreateCheckRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
@@ -510,7 +604,7 @@ type CreateCheckRequest struct {
 
 func (x *CreateCheckRequest) Reset() {
 	*x = CreateCheckRequest{}
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[4]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -522,7 +616,7 @@ func (x *CreateCheckRequest) String() string {
 func (*CreateCheckRequest) ProtoMessage() {}
 
 func (x *CreateCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[4]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -535,7 +629,7 @@ func (x *CreateCheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCheckRequest.ProtoReflect.Descriptor instead.
 func (*CreateCheckRequest) Descriptor() ([]byte, []int) {
-	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{4}
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreateCheckRequest) GetOrganizationId() string {
@@ -575,7 +669,7 @@ type CreateCheckResponse struct {
 
 func (x *CreateCheckResponse) Reset() {
 	*x = CreateCheckResponse{}
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[5]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -587,7 +681,7 @@ func (x *CreateCheckResponse) String() string {
 func (*CreateCheckResponse) ProtoMessage() {}
 
 func (x *CreateCheckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[5]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -600,7 +694,7 @@ func (x *CreateCheckResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCheckResponse.ProtoReflect.Descriptor instead.
 func (*CreateCheckResponse) Descriptor() ([]byte, []int) {
-	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{5}
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CreateCheckResponse) GetCheck() *Check {
@@ -621,7 +715,7 @@ type GetCheckRequest struct {
 
 func (x *GetCheckRequest) Reset() {
 	*x = GetCheckRequest{}
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[6]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -633,7 +727,7 @@ func (x *GetCheckRequest) String() string {
 func (*GetCheckRequest) ProtoMessage() {}
 
 func (x *GetCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[6]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -646,7 +740,7 @@ func (x *GetCheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCheckRequest.ProtoReflect.Descriptor instead.
 func (*GetCheckRequest) Descriptor() ([]byte, []int) {
-	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{6}
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetCheckRequest) GetOrganizationId() string {
@@ -679,7 +773,7 @@ type GetCheckResponse struct {
 
 func (x *GetCheckResponse) Reset() {
 	*x = GetCheckResponse{}
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[7]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -691,7 +785,7 @@ func (x *GetCheckResponse) String() string {
 func (*GetCheckResponse) ProtoMessage() {}
 
 func (x *GetCheckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[7]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -704,7 +798,7 @@ func (x *GetCheckResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCheckResponse.ProtoReflect.Descriptor instead.
 func (*GetCheckResponse) Descriptor() ([]byte, []int) {
-	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{7}
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetCheckResponse) GetCheck() *Check {
@@ -726,7 +820,7 @@ type ListChecksRequest struct {
 
 func (x *ListChecksRequest) Reset() {
 	*x = ListChecksRequest{}
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[8]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -738,7 +832,7 @@ func (x *ListChecksRequest) String() string {
 func (*ListChecksRequest) ProtoMessage() {}
 
 func (x *ListChecksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[8]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -751,7 +845,7 @@ func (x *ListChecksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChecksRequest.ProtoReflect.Descriptor instead.
 func (*ListChecksRequest) Descriptor() ([]byte, []int) {
-	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{8}
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListChecksRequest) GetOrganizationId() string {
@@ -792,7 +886,7 @@ type ListChecksResponse struct {
 
 func (x *ListChecksResponse) Reset() {
 	*x = ListChecksResponse{}
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[9]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -804,7 +898,7 @@ func (x *ListChecksResponse) String() string {
 func (*ListChecksResponse) ProtoMessage() {}
 
 func (x *ListChecksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[9]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -817,7 +911,7 @@ func (x *ListChecksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChecksResponse.ProtoReflect.Descriptor instead.
 func (*ListChecksResponse) Descriptor() ([]byte, []int) {
-	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{9}
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListChecksResponse) GetChecks() []*Check {
@@ -846,7 +940,7 @@ type UpdateCheckRequest struct {
 
 func (x *UpdateCheckRequest) Reset() {
 	*x = UpdateCheckRequest{}
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[10]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -858,7 +952,7 @@ func (x *UpdateCheckRequest) String() string {
 func (*UpdateCheckRequest) ProtoMessage() {}
 
 func (x *UpdateCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[10]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -871,7 +965,7 @@ func (x *UpdateCheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCheckRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCheckRequest) Descriptor() ([]byte, []int) {
-	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{10}
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *UpdateCheckRequest) GetOrganizationId() string {
@@ -911,7 +1005,7 @@ type UpdateCheckResponse struct {
 
 func (x *UpdateCheckResponse) Reset() {
 	*x = UpdateCheckResponse{}
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[11]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -923,7 +1017,7 @@ func (x *UpdateCheckResponse) String() string {
 func (*UpdateCheckResponse) ProtoMessage() {}
 
 func (x *UpdateCheckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[11]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -936,7 +1030,7 @@ func (x *UpdateCheckResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCheckResponse.ProtoReflect.Descriptor instead.
 func (*UpdateCheckResponse) Descriptor() ([]byte, []int) {
-	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{11}
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *UpdateCheckResponse) GetCheck() *Check {
@@ -957,7 +1051,7 @@ type DeleteCheckRequest struct {
 
 func (x *DeleteCheckRequest) Reset() {
 	*x = DeleteCheckRequest{}
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[12]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -969,7 +1063,7 @@ func (x *DeleteCheckRequest) String() string {
 func (*DeleteCheckRequest) ProtoMessage() {}
 
 func (x *DeleteCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[12]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -982,7 +1076,7 @@ func (x *DeleteCheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCheckRequest.ProtoReflect.Descriptor instead.
 func (*DeleteCheckRequest) Descriptor() ([]byte, []int) {
-	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{12}
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeleteCheckRequest) GetOrganizationId() string {
@@ -1014,7 +1108,7 @@ type DeleteCheckResponse struct {
 
 func (x *DeleteCheckResponse) Reset() {
 	*x = DeleteCheckResponse{}
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[13]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1026,7 +1120,7 @@ func (x *DeleteCheckResponse) String() string {
 func (*DeleteCheckResponse) ProtoMessage() {}
 
 func (x *DeleteCheckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[13]
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1039,7 +1133,112 @@ func (x *DeleteCheckResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCheckResponse.ProtoReflect.Descriptor instead.
 func (*DeleteCheckResponse) Descriptor() ([]byte, []int) {
-	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{13}
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{14}
+}
+
+type GetCheckLifecycleRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	ProjectId      string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	CheckId        string                 `protobuf:"bytes,3,opt,name=check_id,json=checkId,proto3" json:"check_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetCheckLifecycleRequest) Reset() {
+	*x = GetCheckLifecycleRequest{}
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCheckLifecycleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCheckLifecycleRequest) ProtoMessage() {}
+
+func (x *GetCheckLifecycleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCheckLifecycleRequest.ProtoReflect.Descriptor instead.
+func (*GetCheckLifecycleRequest) Descriptor() ([]byte, []int) {
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *GetCheckLifecycleRequest) GetOrganizationId() string {
+	if x != nil {
+		return x.OrganizationId
+	}
+	return ""
+}
+
+func (x *GetCheckLifecycleRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *GetCheckLifecycleRequest) GetCheckId() string {
+	if x != nil {
+		return x.CheckId
+	}
+	return ""
+}
+
+type GetCheckLifecycleResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Absent after permanent deletion, including deletions before lifecycle capture.
+	State         *CheckLifecycle `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCheckLifecycleResponse) Reset() {
+	*x = GetCheckLifecycleResponse{}
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCheckLifecycleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCheckLifecycleResponse) ProtoMessage() {}
+
+func (x *GetCheckLifecycleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_infrapilot_checks_v1_checks_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCheckLifecycleResponse.ProtoReflect.Descriptor instead.
+func (*GetCheckLifecycleResponse) Descriptor() ([]byte, []int) {
+	return file_infrapilot_checks_v1_checks_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GetCheckLifecycleResponse) GetState() *CheckLifecycle {
+	if x != nil {
+		return x.State
+	}
+	return nil
 }
 
 var File_infrapilot_checks_v1_checks_proto protoreflect.FileDescriptor
@@ -1075,7 +1274,7 @@ const file_infrapilot_checks_v1_checks_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xb5\x04\n" +
+	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xde\x04\n" +
 	"\vCheckResult\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x1f\n" +
@@ -1096,8 +1295,18 @@ const file_infrapilot_checks_v1_checks_proto_rawDesc = "" +
 	" \x01(\v2 .infrapilot.checks.v1.ThresholdsR\n" +
 	"thresholds\x12+\n" +
 	"\x11threshold_version\x18\v \x01(\x04R\x10thresholdVersion\x121\n" +
-	"\x12tls_days_remaining\x18\f \x01(\rH\x00R\x10tlsDaysRemaining\x88\x01\x01B\x15\n" +
-	"\x13_tls_days_remaining\"\xba\x01\n" +
+	"\x12tls_days_remaining\x18\f \x01(\rH\x00R\x10tlsDaysRemaining\x88\x01\x01\x12'\n" +
+	"\x0fbinding_version\x18\r \x01(\x04R\x0ebindingVersionB\x15\n" +
+	"\x13_tls_days_remaining\"\xc6\x01\n" +
+	"\x0eCheckLifecycle\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x1f\n" +
+	"\vresource_id\x18\x02 \x01(\tR\n" +
+	"resourceId\x12\x19\n" +
+	"\bcheck_id\x18\x03 \x01(\tR\acheckId\x12'\n" +
+	"\x0fbinding_version\x18\x04 \x01(\x04R\x0ebindingVersion\x12\x16\n" +
+	"\x06active\x18\x05 \x01(\bR\x06active\x12\x18\n" +
+	"\adeleted\x18\x06 \x01(\bR\adeleted\"\xba\x01\n" +
 	"\x12CreateCheckRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1d\n" +
 	"\n" +
@@ -1136,7 +1345,14 @@ const file_infrapilot_checks_v1_checks_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x19\n" +
 	"\bcheck_id\x18\x03 \x01(\tR\acheckId\"\x15\n" +
-	"\x13DeleteCheckResponse*\x8d\x01\n" +
+	"\x13DeleteCheckResponse\"}\n" +
+	"\x18GetCheckLifecycleRequest\x12'\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x19\n" +
+	"\bcheck_id\x18\x03 \x01(\tR\acheckId\"W\n" +
+	"\x19GetCheckLifecycleResponse\x12:\n" +
+	"\x05state\x18\x01 \x01(\v2$.infrapilot.checks.v1.CheckLifecycleR\x05state*\x8d\x01\n" +
 	"\tCheckKind\x12\x1a\n" +
 	"\x16CHECK_KIND_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fCHECK_KIND_HTTP\x10\x01\x12\x12\n" +
@@ -1154,7 +1370,9 @@ const file_infrapilot_checks_v1_checks_proto_rawDesc = "" +
 	"\n" +
 	"ListChecks\x12'.infrapilot.checks.v1.ListChecksRequest\x1a(.infrapilot.checks.v1.ListChecksResponse\x12b\n" +
 	"\vUpdateCheck\x12(.infrapilot.checks.v1.UpdateCheckRequest\x1a).infrapilot.checks.v1.UpdateCheckResponse\x12b\n" +
-	"\vDeleteCheck\x12(.infrapilot.checks.v1.DeleteCheckRequest\x1a).infrapilot.checks.v1.DeleteCheckResponseB\xe1\x01\n" +
+	"\vDeleteCheck\x12(.infrapilot.checks.v1.DeleteCheckRequest\x1a).infrapilot.checks.v1.DeleteCheckResponse2\x8d\x01\n" +
+	"\x15CheckLifecycleService\x12t\n" +
+	"\x11GetCheckLifecycle\x12..infrapilot.checks.v1.GetCheckLifecycleRequest\x1a/.infrapilot.checks.v1.GetCheckLifecycleResponseB\xe1\x01\n" +
 	"\x18com.infrapilot.checks.v1B\vChecksProtoP\x01ZFgithub.com/bytepharaoh/infrapilot/gen/go/infrapilot/checks/v1;checksv1\xa2\x02\x03ICX\xaa\x02\x14Infrapilot.Checks.V1\xca\x02\x14Infrapilot\\Checks\\V1\xe2\x02 Infrapilot\\Checks\\V1\\GPBMetadata\xea\x02\x16Infrapilot::Checks::V1b\x06proto3"
 
 var (
@@ -1170,34 +1388,37 @@ func file_infrapilot_checks_v1_checks_proto_rawDescGZIP() []byte {
 }
 
 var file_infrapilot_checks_v1_checks_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_infrapilot_checks_v1_checks_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_infrapilot_checks_v1_checks_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_infrapilot_checks_v1_checks_proto_goTypes = []any{
-	(CheckKind)(0),                // 0: infrapilot.checks.v1.CheckKind
-	(CheckOutcome)(0),             // 1: infrapilot.checks.v1.CheckOutcome
-	(*Thresholds)(nil),            // 2: infrapilot.checks.v1.Thresholds
-	(*CheckSpec)(nil),             // 3: infrapilot.checks.v1.CheckSpec
-	(*Check)(nil),                 // 4: infrapilot.checks.v1.Check
-	(*CheckResult)(nil),           // 5: infrapilot.checks.v1.CheckResult
-	(*CreateCheckRequest)(nil),    // 6: infrapilot.checks.v1.CreateCheckRequest
-	(*CreateCheckResponse)(nil),   // 7: infrapilot.checks.v1.CreateCheckResponse
-	(*GetCheckRequest)(nil),       // 8: infrapilot.checks.v1.GetCheckRequest
-	(*GetCheckResponse)(nil),      // 9: infrapilot.checks.v1.GetCheckResponse
-	(*ListChecksRequest)(nil),     // 10: infrapilot.checks.v1.ListChecksRequest
-	(*ListChecksResponse)(nil),    // 11: infrapilot.checks.v1.ListChecksResponse
-	(*UpdateCheckRequest)(nil),    // 12: infrapilot.checks.v1.UpdateCheckRequest
-	(*UpdateCheckResponse)(nil),   // 13: infrapilot.checks.v1.UpdateCheckResponse
-	(*DeleteCheckRequest)(nil),    // 14: infrapilot.checks.v1.DeleteCheckRequest
-	(*DeleteCheckResponse)(nil),   // 15: infrapilot.checks.v1.DeleteCheckResponse
-	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
+	(CheckKind)(0),                    // 0: infrapilot.checks.v1.CheckKind
+	(CheckOutcome)(0),                 // 1: infrapilot.checks.v1.CheckOutcome
+	(*Thresholds)(nil),                // 2: infrapilot.checks.v1.Thresholds
+	(*CheckSpec)(nil),                 // 3: infrapilot.checks.v1.CheckSpec
+	(*Check)(nil),                     // 4: infrapilot.checks.v1.Check
+	(*CheckResult)(nil),               // 5: infrapilot.checks.v1.CheckResult
+	(*CheckLifecycle)(nil),            // 6: infrapilot.checks.v1.CheckLifecycle
+	(*CreateCheckRequest)(nil),        // 7: infrapilot.checks.v1.CreateCheckRequest
+	(*CreateCheckResponse)(nil),       // 8: infrapilot.checks.v1.CreateCheckResponse
+	(*GetCheckRequest)(nil),           // 9: infrapilot.checks.v1.GetCheckRequest
+	(*GetCheckResponse)(nil),          // 10: infrapilot.checks.v1.GetCheckResponse
+	(*ListChecksRequest)(nil),         // 11: infrapilot.checks.v1.ListChecksRequest
+	(*ListChecksResponse)(nil),        // 12: infrapilot.checks.v1.ListChecksResponse
+	(*UpdateCheckRequest)(nil),        // 13: infrapilot.checks.v1.UpdateCheckRequest
+	(*UpdateCheckResponse)(nil),       // 14: infrapilot.checks.v1.UpdateCheckResponse
+	(*DeleteCheckRequest)(nil),        // 15: infrapilot.checks.v1.DeleteCheckRequest
+	(*DeleteCheckResponse)(nil),       // 16: infrapilot.checks.v1.DeleteCheckResponse
+	(*GetCheckLifecycleRequest)(nil),  // 17: infrapilot.checks.v1.GetCheckLifecycleRequest
+	(*GetCheckLifecycleResponse)(nil), // 18: infrapilot.checks.v1.GetCheckLifecycleResponse
+	(*timestamppb.Timestamp)(nil),     // 19: google.protobuf.Timestamp
 }
 var file_infrapilot_checks_v1_checks_proto_depIdxs = []int32{
 	0,  // 0: infrapilot.checks.v1.CheckSpec.kind:type_name -> infrapilot.checks.v1.CheckKind
 	2,  // 1: infrapilot.checks.v1.CheckSpec.thresholds:type_name -> infrapilot.checks.v1.Thresholds
 	3,  // 2: infrapilot.checks.v1.Check.spec:type_name -> infrapilot.checks.v1.CheckSpec
-	16, // 3: infrapilot.checks.v1.Check.created_at:type_name -> google.protobuf.Timestamp
-	16, // 4: infrapilot.checks.v1.Check.updated_at:type_name -> google.protobuf.Timestamp
-	16, // 5: infrapilot.checks.v1.CheckResult.scheduled_at:type_name -> google.protobuf.Timestamp
-	16, // 6: infrapilot.checks.v1.CheckResult.observed_at:type_name -> google.protobuf.Timestamp
+	19, // 3: infrapilot.checks.v1.Check.created_at:type_name -> google.protobuf.Timestamp
+	19, // 4: infrapilot.checks.v1.Check.updated_at:type_name -> google.protobuf.Timestamp
+	19, // 5: infrapilot.checks.v1.CheckResult.scheduled_at:type_name -> google.protobuf.Timestamp
+	19, // 6: infrapilot.checks.v1.CheckResult.observed_at:type_name -> google.protobuf.Timestamp
 	1,  // 7: infrapilot.checks.v1.CheckResult.outcome:type_name -> infrapilot.checks.v1.CheckOutcome
 	2,  // 8: infrapilot.checks.v1.CheckResult.thresholds:type_name -> infrapilot.checks.v1.Thresholds
 	3,  // 9: infrapilot.checks.v1.CreateCheckRequest.spec:type_name -> infrapilot.checks.v1.CheckSpec
@@ -1206,21 +1427,24 @@ var file_infrapilot_checks_v1_checks_proto_depIdxs = []int32{
 	4,  // 12: infrapilot.checks.v1.ListChecksResponse.checks:type_name -> infrapilot.checks.v1.Check
 	3,  // 13: infrapilot.checks.v1.UpdateCheckRequest.spec:type_name -> infrapilot.checks.v1.CheckSpec
 	4,  // 14: infrapilot.checks.v1.UpdateCheckResponse.check:type_name -> infrapilot.checks.v1.Check
-	6,  // 15: infrapilot.checks.v1.CheckService.CreateCheck:input_type -> infrapilot.checks.v1.CreateCheckRequest
-	8,  // 16: infrapilot.checks.v1.CheckService.GetCheck:input_type -> infrapilot.checks.v1.GetCheckRequest
-	10, // 17: infrapilot.checks.v1.CheckService.ListChecks:input_type -> infrapilot.checks.v1.ListChecksRequest
-	12, // 18: infrapilot.checks.v1.CheckService.UpdateCheck:input_type -> infrapilot.checks.v1.UpdateCheckRequest
-	14, // 19: infrapilot.checks.v1.CheckService.DeleteCheck:input_type -> infrapilot.checks.v1.DeleteCheckRequest
-	7,  // 20: infrapilot.checks.v1.CheckService.CreateCheck:output_type -> infrapilot.checks.v1.CreateCheckResponse
-	9,  // 21: infrapilot.checks.v1.CheckService.GetCheck:output_type -> infrapilot.checks.v1.GetCheckResponse
-	11, // 22: infrapilot.checks.v1.CheckService.ListChecks:output_type -> infrapilot.checks.v1.ListChecksResponse
-	13, // 23: infrapilot.checks.v1.CheckService.UpdateCheck:output_type -> infrapilot.checks.v1.UpdateCheckResponse
-	15, // 24: infrapilot.checks.v1.CheckService.DeleteCheck:output_type -> infrapilot.checks.v1.DeleteCheckResponse
-	20, // [20:25] is the sub-list for method output_type
-	15, // [15:20] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	6,  // 15: infrapilot.checks.v1.GetCheckLifecycleResponse.state:type_name -> infrapilot.checks.v1.CheckLifecycle
+	7,  // 16: infrapilot.checks.v1.CheckService.CreateCheck:input_type -> infrapilot.checks.v1.CreateCheckRequest
+	9,  // 17: infrapilot.checks.v1.CheckService.GetCheck:input_type -> infrapilot.checks.v1.GetCheckRequest
+	11, // 18: infrapilot.checks.v1.CheckService.ListChecks:input_type -> infrapilot.checks.v1.ListChecksRequest
+	13, // 19: infrapilot.checks.v1.CheckService.UpdateCheck:input_type -> infrapilot.checks.v1.UpdateCheckRequest
+	15, // 20: infrapilot.checks.v1.CheckService.DeleteCheck:input_type -> infrapilot.checks.v1.DeleteCheckRequest
+	17, // 21: infrapilot.checks.v1.CheckLifecycleService.GetCheckLifecycle:input_type -> infrapilot.checks.v1.GetCheckLifecycleRequest
+	8,  // 22: infrapilot.checks.v1.CheckService.CreateCheck:output_type -> infrapilot.checks.v1.CreateCheckResponse
+	10, // 23: infrapilot.checks.v1.CheckService.GetCheck:output_type -> infrapilot.checks.v1.GetCheckResponse
+	12, // 24: infrapilot.checks.v1.CheckService.ListChecks:output_type -> infrapilot.checks.v1.ListChecksResponse
+	14, // 25: infrapilot.checks.v1.CheckService.UpdateCheck:output_type -> infrapilot.checks.v1.UpdateCheckResponse
+	16, // 26: infrapilot.checks.v1.CheckService.DeleteCheck:output_type -> infrapilot.checks.v1.DeleteCheckResponse
+	18, // 27: infrapilot.checks.v1.CheckLifecycleService.GetCheckLifecycle:output_type -> infrapilot.checks.v1.GetCheckLifecycleResponse
+	22, // [22:28] is the sub-list for method output_type
+	16, // [16:22] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_infrapilot_checks_v1_checks_proto_init() }
@@ -1236,9 +1460,9 @@ func file_infrapilot_checks_v1_checks_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_infrapilot_checks_v1_checks_proto_rawDesc), len(file_infrapilot_checks_v1_checks_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   14,
+			NumMessages:   17,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_infrapilot_checks_v1_checks_proto_goTypes,
 		DependencyIndexes: file_infrapilot_checks_v1_checks_proto_depIdxs,

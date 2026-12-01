@@ -36,6 +36,11 @@ type Settings struct {
 	DBMaxConns       int32             `env:"DB_MAX_CONNS" envDefault:"6"`
 }
 
+// Validate checks shared service configuration before either serve or migrate opens its connections.
+func (c *Settings) Validate() error {
+	return errors.Join(c.Common.Validate(), postgres.ValidateTransport(c.Environment, c.DatabaseURL, c.BatchDatabaseURL, c.MigrationURL))
+}
+
 // Host owns initialized infrastructure for service-specific registration.
 type Host struct {
 	App           *app.App
@@ -97,6 +102,9 @@ func Run(ctx context.Context, c Settings, service string, wire func(*Host) error
 		cleanup = append(cleanup, p.Shutdown)
 		h.App.Add(app.Closer(role.name, p.Shutdown))
 		h.ready.Register(role.name, p.HealthCheck(), health.Periodic(5*time.Second))
+	}
+	if roleErr := postgres.CheckRuntimeRoles(h.Tenant, h.Batch); roleErr != nil {
+		return roleErr
 	}
 	h.Control, err = grpcclient.New(c.ControlPlane, c.Environment, grpcclient.WithLogger(logger), grpcclient.WithUpstream("control-plane"), grpcclient.WithTracerProvider(tel.TracerProvider()), grpcclient.WithMeterProvider(tel.MeterProvider()))
 	if err != nil {

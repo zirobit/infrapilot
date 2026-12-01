@@ -24,7 +24,7 @@ import (
 )
 
 // keycloakImage matches the compose core profile.
-const keycloakImage = "quay.io/keycloak/keycloak:26.4.5"
+const keycloakImage = "localhost/infrapilot-deps/keycloak:26.8.2-r1"
 
 // keycloak runs the real realm file (deploy/keycloak) plus a test-only confidential client with password grant,
 // which never exists in the committed realm.

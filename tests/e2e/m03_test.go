@@ -28,6 +28,28 @@ func TestE2E_M03(t *testing.T) {
 	st, body = httpDo(t, http.MethodPost, base+"/resources", token, nil, map[string]any{"kind": "host", "name": "pipeline-target"})
 	require.Equal(t, http.StatusCreated, st, string(body))
 	resource := field(t, body, "id")
+	for _, tc := range []struct {
+		name             string
+		timeout, tlsDays int
+		duration         float64
+		want             int
+	}{
+		{"maximums", 15, 365, 15000, http.StatusCreated},
+		{"minimums", 1, 1, 0.1, http.StatusCreated},
+		{"timeout above maximum", 16, 1, 1, http.StatusBadRequest},
+		{"TLS days below minimum", 1, 0, 1, http.StatusBadRequest},
+		{"TLS days above maximum", 1, 366, 1, http.StatusBadRequest},
+		{"duration above maximum", 1, 1, 15001, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, response := httpDo(t, http.MethodPost, base+"/checks", token, nil, map[string]any{
+				"resource_id": resource, "kind": "tls", "target": "example.com", "interval_seconds": 30,
+				"timeout_seconds": tc.timeout, "enabled": false,
+				"thresholds": map[string]any{"min_tls_days": tc.tlsDays, "max_duration_ms": tc.duration},
+			})
+			require.Equal(t, tc.want, code, string(response))
+		})
+	}
 	st, body = httpDo(t, http.MethodPost, base+"/checks", token, nil, map[string]any{
 		"resource_id": resource, "kind": "dns", "target": "example.com",
 		"interval_seconds": 30, "timeout_seconds": 2, "enabled": true,

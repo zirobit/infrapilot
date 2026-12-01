@@ -29,8 +29,8 @@ func (s Store) ApplyResource(ctx context.Context, r ResourceChange) error {
 			if _, e := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, r.Org.String()+"/"+r.Resource.String()); e != nil {
 				return e
 			}
-			_, e := tx.Exec(ctx, `INSERT INTO incident_resources(organization_id,project_id,resource_id,revision,active,changed_at) VALUES($1,$2,$3,$4,$5,$6)
-   ON CONFLICT(organization_id,resource_id) DO UPDATE SET revision=excluded.revision,active=excluded.active,changed_at=excluded.changed_at WHERE incident_resources.revision<excluded.revision AND incident_resources.project_id=excluded.project_id`, r.Org, r.Project, r.Resource, r.Revision, r.Active, r.At)
+			_, e := tx.Exec(ctx, `INSERT INTO incident_resources(organization_id,project_id,resource_id,revision,active,changed_at,verified_at) VALUES($1,$2,$3,$4,$5,$6,$6)
+   ON CONFLICT(organization_id,resource_id) DO UPDATE SET revision=excluded.revision,active=excluded.active,changed_at=excluded.changed_at,verified_at=excluded.verified_at WHERE incident_resources.revision<excluded.revision AND incident_resources.project_id=excluded.project_id`, r.Org, r.Project, r.Resource, r.Revision, r.Active, r.At)
 			if e != nil {
 				return fmt.Errorf("advance resource revision: %w", e)
 			}

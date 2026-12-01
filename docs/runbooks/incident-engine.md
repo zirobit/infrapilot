@@ -14,4 +14,8 @@ Inspect lag for Kafka group `incident-engine-v1` on check results, signals and r
 
 ## Retention
 
-Settled outbox records are eligible for removal after seven days. The retention worker prunes timeline entries older than 400 days and inactive cursors after 400 days. Active incidents retain their current state. The runtime and maintenance pools use separate database roles.
+Settled outbox records are eligible for removal after seven days. The retention worker prunes timeline entries older than 400 days and quiet, enabled rules after 400 days. Disabled-rule settings persist while the check exists and expire 400 days after its confirmed permanent deletion. Active incidents retain their current state. The runtime and maintenance pools use separate database roles.
+
+Disabling or deleting a check resolves its active incidents. Reassigning the check also retires incidents for its former binding. Re-enabling a check preserves its alert-rule settings and arms it for a new observation. A lifecycle revision can arrive more than once or arrive after a newer check result.
+
+After extended downtime, the engine consults the check runner and the control plane over mTLS before opening an incident from stale inventory. It also rechecks open incidents hourly and stale check bindings and active resource entries after six days. Confirming a retired resource resolves its open incidents immediately in bounded batches. The checks use bounded pages. If reconciliation stalls, inspect connectivity to both services on port 9090 and the `binding-reconciliation` worker logs.

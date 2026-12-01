@@ -28,10 +28,9 @@ groups:
           summary: "Scrape target {{ $labels.job }}/{{ $labels.instance }} is down"
           runbook_url: https://github.com/bytepharaoh/infrapilot/blob/main/docs/runbooks/platform.md#servicetargetdown
 
-      # Push path: a service that reported within the last hour stopped reporting (no `up` exists for
-      # pushed series; health_ready goes stale 5 minutes after the last push).
+      # The expected service inventory persists when every sample for a service expires.
       - alert: ServiceTelemetryAbsent
-        expr: max by (job) (max_over_time(health_ready[1h])) unless max by (job) (health_ready)
+        expr: max by (job) (infrapilot_expected_service == 1) unless max by (job) (health_ready)
         for: 5m
         labels: { severity: critical }
         annotations:

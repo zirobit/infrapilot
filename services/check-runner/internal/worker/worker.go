@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
@@ -143,9 +142,8 @@ func (s *Scheduler) runCheck(ctx context.Context, row db.Check, claimStarted tim
 
 // Publisher dispatches committed results with a bounded broker timeout and exponential backoff.
 type Publisher struct {
-	Store  *store.Store
-	Client *kgo.Client
-	Logger *slog.Logger
+	Publish func(context.Context) (int, error)
+	Logger  *slog.Logger
 }
 
 // Run dispatches until service stop. A crash may duplicate an envelope with its original ID.
@@ -153,11 +151,11 @@ func (p Publisher) Run(ctx context.Context) error {
 	var delay time.Duration
 	for ctx.Err() == nil {
 		attempt, cancel := context.WithTimeout(ctx, 9*time.Second)
-		n, err := p.Store.PublishResults(attempt, p.Client)
+		n, err := p.Publish(attempt)
 		cancel()
 		switch {
 		case err != nil && ctx.Err() == nil:
-			p.Logger.WarnContext(ctx, "check result publication failed", slog.Any("error", err))
+			p.Logger.WarnContext(ctx, "check outbox publication failed", slog.Any("error", err))
 			// #nosec G404 -- retry jitter has no security role.
 			delay = min(8*time.Second, max(200*time.Millisecond, 2*delay)) + time.Duration(rand.IntN(100))*time.Millisecond
 		case n == 0:

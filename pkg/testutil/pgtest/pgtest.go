@@ -24,7 +24,7 @@ import (
 )
 
 // Image is the pinned PostgreSQL image used by all integration tests (matches the compose core profile).
-const Image = "postgres:17.6-alpine"
+const Image = "localhost/infrapilot-deps/postgres:17.12-r1"
 
 // Roles created in the test database.
 const (

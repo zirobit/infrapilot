@@ -12,7 +12,7 @@ import (
 )
 
 const findUsersByEmail = `-- name: FindUsersByEmail :many
-SELECT id, subject, email, display_name, email_verified, created_at, updated_at, last_seen_at FROM users WHERE lower(email) = lower($1) AND email_verified ORDER BY id LIMIT 2
+SELECT id, subject, email, display_name, email_verified, created_at, updated_at, last_seen_at, gateway_verified_email FROM users WHERE lower(email) = lower($1) AND email_verified AND email = gateway_verified_email ORDER BY id LIMIT 2
 `
 
 // Verified addresses only (an unverified claim must never attach someone else's membership). At most two rows:
@@ -35,6 +35,7 @@ func (q *Queries) FindUsersByEmail(ctx context.Context, email string) ([]User, e
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.LastSeenAt,
+			&i.GatewayVerifiedEmail,
 		); err != nil {
 			return nil, err
 		}
@@ -46,18 +47,30 @@ func (q *Queries) FindUsersByEmail(ctx context.Context, email string) ([]User, e
 	return items, nil
 }
 
+const getUserIDBySubject = `-- name: GetUserIDBySubject :one
+SELECT id FROM users WHERE subject = $1
+`
+
+func (q *Queries) GetUserIDBySubject(ctx context.Context, subject string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getUserIDBySubject, subject)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const upsertUser = `-- name: UpsertUser :one
-INSERT INTO users (id, subject, email, display_name, email_verified)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO users (id, subject, email, display_name, email_verified, gateway_verified_email)
+VALUES ($1, $2, $3, $4, $5, CASE WHEN $5::boolean THEN $3::text END)
 ON CONFLICT (subject) DO UPDATE
     SET email          = EXCLUDED.email,
         display_name   = EXCLUDED.display_name,
         email_verified = EXCLUDED.email_verified,
+        gateway_verified_email = EXCLUDED.gateway_verified_email,
         updated_at     = CASE WHEN (users.email, users.display_name, users.email_verified)
                                    IS DISTINCT FROM (EXCLUDED.email, EXCLUDED.display_name, EXCLUDED.email_verified)
                               THEN now() ELSE users.updated_at END,
         last_seen_at = now()
-RETURNING id, subject, email, display_name, email_verified, created_at, updated_at, last_seen_at
+RETURNING id, subject, email, display_name, email_verified, created_at, updated_at, last_seen_at, gateway_verified_email
 `
 
 type UpsertUserParams struct {
@@ -87,6 +100,7 @@ func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.LastSeenAt,
+		&i.GatewayVerifiedEmail,
 	)
 	return i, err
 }

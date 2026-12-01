@@ -27,7 +27,7 @@ func Start(t *testing.T) Broker {
 	defer cancel()
 	password := rand.Text()
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{ContainerRequest: testcontainers.ContainerRequest{
-		Image: "rabbitmq:4.2-management@sha256:4e1c1636957aa13c2dbeb8c92606891ac0c396999bb4d7c3a7e3ba38430df7fa",
+		Image: "rabbitmq:4.2-management-alpine@sha256:5b594c6ffa0c9199ca2a483898521b6b0de37bfaddf67a39faefb86209e3b9eb",
 		Env:   map[string]string{"RABBITMQ_DEFAULT_USER": "integration", "RABBITMQ_DEFAULT_PASS": password, "RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS": "+S 2:2"}, ExposedPorts: []string{"5672/tcp"}, WaitingFor: wait.ForLog("Server startup complete"),
 	}, Started: true})
 	testcontainers.CleanupContainer(t, c)

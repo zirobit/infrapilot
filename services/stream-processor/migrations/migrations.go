@@ -21,7 +21,7 @@ var migrations embed.FS
 
 // Migrate applies the migrations as the database's owner role.
 func Migrate(ctx context.Context, url string, logger *slog.Logger) error {
-	db, err := postgres.OpenSQL(postgres.MigrationConfig(postgres.Config{URL: url, ApplicationName: "stream-processor-migrate"}))
+	db, err := postgres.OpenMigration(ctx, postgres.Config{URL: url, ApplicationName: "stream-processor-migrate"})
 	if err != nil {
 		return fmt.Errorf("open migration pool: %w", err)
 	}

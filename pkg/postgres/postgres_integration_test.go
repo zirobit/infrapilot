@@ -129,6 +129,23 @@ func TestWithTx_Integration(t *testing.T) {
 		defer func() { require.NoError(t, batch.Shutdown(context.WithoutCancel(ctx))) }()
 		require.True(t, batch.BypassesRLS())
 		require.False(t, pool.BypassesRLS())
+		require.NoError(t, postgres.CheckRuntimeRoles(pool, batch))
+		require.Error(t, postgres.CheckRuntimeRoles(batch, pool))
+		require.Error(t, postgres.CheckRuntimeRoles(pool, pool))
+		for _, url := range []string{db.MigratorURL, db.SuperuserURL} {
+			privileged, openErr := postgres.Open(ctx, postgres.Config{URL: url, MaxConns: 1})
+			require.NoError(t, openErr)
+			require.False(t, privileged.IsAppRole())
+			require.False(t, privileged.IsBatchRole())
+			privileged.Close()
+		}
+		migration, err := postgres.OpenMigration(ctx, postgres.Config{URL: db.MigratorURL})
+		require.NoError(t, err)
+		require.NoError(t, migration.Close())
+		for _, url := range []string{db.AppURL, db.BatchURL, db.SuperuserURL} {
+			_, err := postgres.OpenMigration(ctx, postgres.Config{URL: url})
+			require.ErrorContains(t, err, "migrator role")
+		}
 		require.ErrorIs(t, batch.WithTx(ctx, orgA, func(context.Context, pgx.Tx) error { return nil }), postgres.ErrBypassRLS,
 			"tenant context is meaningless on a BYPASSRLS role; WithTx must refuse")
 		var seen []string

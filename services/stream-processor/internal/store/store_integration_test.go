@@ -93,7 +93,7 @@ func TestTimescaleRLSRollupsAndRetention_Integration(t *testing.T) {
 	require.Equal(t, 2, total)
 	var count, failed int
 	var sum string
-	require.NoError(t, admin.QueryRow(ctx, "SELECT result_count, failure_count, duration_sum_ms::text FROM check_rollups WHERE organization_id=$1",
+	require.NoError(t, admin.QueryRow(ctx, "SELECT result_count, failure_count, duration_sum_ms::text FROM check_resource_rollups WHERE organization_id=$1",
 		owner.OrganizationID).Scan(&count, &failed, &sum))
 	require.Equal(t, 1, count)
 	require.Zero(t, failed)
@@ -156,4 +156,34 @@ func check(t *testing.T, scope domain.Scope, checkID uuid.UUID, when time.Time, 
 	result, err := service.DecodeCheck(env, scope.OrganizationID.String()+"/"+checkID.String(), time.Now())
 	require.NoError(t, err)
 	return result
+}
+
+func TestCheckReassignmentAndReenable_Integration(t *testing.T) {
+	d := testdb.Start(t)
+	ctx := t.Context()
+	writer := store.Writer{Pool: d.App}
+	old := domain.Scope{OrganizationID: uuid.New(), ProjectID: uuid.New(), ResourceID: uuid.New()}
+	moved := old
+	moved.ResourceID = uuid.New()
+	id := uuid.New()
+	at := time.Now().UTC().Truncate(5 * time.Minute).Add(-5 * time.Minute)
+	observations := make([]domain.Check, 0, 4)
+	limit := 10.0
+	for i, scope := range []domain.Scope{old, moved, moved, moved} {
+		c := check(t, scope, id, at.Add(time.Duration(i)*time.Second), uint64(i+1), true, 30)
+		c.Result.Thresholds = &checksv1.Thresholds{MaxDurationMs: &limit}
+		c.Result.BindingVersion = []uint64{1, 2, 2, 4}[i]
+		observations = append(observations, c)
+	}
+	require.NoError(t, writer.Checks(ctx, old.OrganizationID, observations))
+	admin, err := pgx.Connect(ctx, d.MigratorURL)
+	require.NoError(t, err)
+	defer func() { _ = admin.Close(context.WithoutCancel(ctx)) }()
+	var signals, oldCount, movedCount int
+	require.NoError(t, admin.QueryRow(ctx, "SELECT count(*) FROM signals_outbox").Scan(&signals))
+	require.Equal(t, 3, signals, "first firing must publish again for a new binding")
+	require.NoError(t, admin.QueryRow(ctx, `SELECT sum(result_count) FILTER (WHERE resource_id=$2),
+	    sum(result_count) FILTER (WHERE resource_id=$3) FROM check_resource_rollups WHERE check_id=$1`, id, old.ResourceID, moved.ResourceID).Scan(&oldCount, &movedCount))
+	require.Equal(t, 1, oldCount)
+	require.Equal(t, 3, movedCount)
 }
